@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Groove</title>
+<script id="groove-data" type="application/json">{"title":"Nuovo groove","tempo":80,"mode":"edit","sections":[{"name":"Parte 1","measures":[{"res":16,"H":"------------------------------------------------","T1":"------------------------------------------------","S":"------------------------------------------------","T4":"------------------------------------------------","K":"------------------------------------------------"}]}]}</script>
+<!--ABCJS-->
+<style>
+  :root { --ink:#1d1d1f; --mute:#8a8a90; --line:#e4e4e8; --accent:#2f7de1; --hit:#111; --bg:#fafafa; --danger:#c8372d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); -webkit-tap-highlight-color:transparent; }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:10px 14px; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+  h1 { font-size:17px; margin:0; font-weight:650; }
+  .ctrl { display:flex; align-items:center; gap:8px; font-size:14px; }
+  button { font:inherit; border:0; border-radius:999px; padding:9px 16px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+  #play { min-width:92px; }
+  button.secondary { background:#eef0f4; color:var(--ink); }
+  button.secondary.sel { background:#dfe6f3; }
+  button.sm { padding:6px 10px; font-size:13px; }
+  button.danger { background:#fbeceb; color:var(--danger); }
+  select, input[type=number], input[type=text], textarea { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  input[type=number] { width:76px; }
+  input[type=range] { width:110px; }
+  textarea { width:100%; min-height:70px; font-size:13px; }
+  main { padding:14px; max-width:1100px; margin:0 auto; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:14px; }
+  .card h3 { margin:0 0 8px; font-size:14px; }
+  .srow { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; font-size:14px; }
+  .srow + .srow { margin-top:10px; }
+  .mute { color:var(--mute); font-size:13px; }
+  .sechead { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:18px 0 8px; }
+  .sechead h2 { font-size:15px; margin:0; }
+  .secplay { min-width:40px; padding:6px 12px; }
+  .sechead input { font-weight:650; width:180px; }
+  .measure { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px 12px; margin-bottom:10px; overflow-x:auto; }
+  .measure.playing { border-color:var(--accent); box-shadow:0 0 0 2px rgba(47,125,225,.18); }
+  .mhead { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; font-size:12px; color:var(--mute); margin-bottom:6px; }
+  .mhead select { font-size:12px; padding:3px 4px; }
+  .row { display:grid; align-items:center; }
+  .lab { font-size:13px; }
+  .beat { display:grid; justify-items:center; padding:3px 0; border-bottom:1px solid var(--line); }
+  .cell { width:20px; height:20px; border-radius:50%; border:1.5px solid #b9b9c0; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; line-height:1; user-select:none; }
+  .edit .cell { width:24px; height:24px; cursor:pointer; }
+  .cell.on { background:var(--hit); border-color:var(--hit); color:#fff; }
+  .cell.ghost { background:#a9a9b0; border-color:#a9a9b0; transform:scale(.75); }
+  .cell.cy { border:0; color:#c4c4ca; font-size:14px; }
+  .cell.cy.on { background:none; color:var(--hit); font-size:16px; }
+  .cell.now { outline:2px solid var(--accent); outline-offset:2px; }
+  #notation svg { max-width:100%; height:auto; }
+  .note { font-size:12px; color:var(--mute); margin:10px 0 0; line-height:1.5; }
+  .hidden { display:none !important; }
+  .msg { font-size:13px; margin-top:8px; }
+  .msg.err { color:var(--danger); }
+  .addsec { margin:6px 0 18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="titleH"></h1>
+  <div class="ctrl"><button id="play">▶ Play</button></div>
+  <div class="ctrl"><label for="part">Suona</label><select id="part"></select></div>
+  <div class="ctrl"><label for="bpm">BPM</label><input id="bpm" type="range" min="40" max="220"><span id="bpmv"></span></div>
+  <div class="ctrl"><label><input id="loop" type="checkbox" checked> Ripeti</label></div>
+  <div class="ctrl"><label>Batteria</label><input id="dvol" type="range" min="0" max="100" value="80"></div>
+  <div class="ctrl"><button class="secondary sm sel" id="tGrid">Griglia</button><button class="secondary sm" id="tStaff">Spartito</button></div>
+</header>
+<main>
+  <!-- ======== pannello editor ======== -->
+  <section class="card editonly" id="editPanel">
+    <h3>✏️ Modalità modifica</h3>
+    <div class="srow">
+      <label>Titolo <input type="text" id="titleIn" style="width:200px"></label>
+      <label>BPM <input type="number" id="tempoIn" min="40" max="220"></label>
+    </div>
+    <div class="srow" style="margin-top:12px; display:block">
+      <div class="mute" style="margin-bottom:4px">Importa da Groove Scribe / mikeslessons: incolla uno o più link (anche un messaggio intero di WhatsApp). Ogni link diventa una nuova parte.</div>
+      <textarea id="importTxt" placeholder="https://www.mikeslessons.com/groove/?TimeSig=4/4&Div=16&..."></textarea>
+      <div class="srow" style="margin-top:6px"><button class="secondary sm" id="importBtn">Importa link</button></div>
+      <div id="importMsg" class="msg"></div>
+    </div>
+    <div class="srow" style="margin-top:14px">
+      <button id="share">📤 Condividi</button>
+      <button class="secondary" id="saveBackup">💾 Salva file di backup</button>
+    </div>
+    <div id="linkMsg" class="msg"></div>
+    <div id="saveMsg" class="msg"></div>
+    <p class="note"><b>Condividi</b> crea un link che contiene tutto lo spartito: lo studente lo apre e trova griglia, spartito e play. Funziona quando questa pagina è online (per esempio su GitHub Pages).<br>Tocca i cerchi per mettere o togliere i colpi. Toccando più volte cambi tipo di colpo:
+      <b>Hi-hat</b> × chiuso → ø aperto · <b>Crash</b> ✱ · <b>Ride</b> R · <b>Rullante</b> normale → › accentato → ghost (piccolo) → × cross-stick.<br>
+      “Salva file di backup” scarica una copia del lavoro che si riapre in modifica.</p>
+  </section>
+
+
+  <div id="grid"></div>
+  <div id="staffWrap" class="card hidden"><div id="notation"></div></div>
+  <p class="note">Simboli neri = si suona, grigi = vuoto · ø hi-hat aperto · › rullante accentato · cerchio piccolo grigio = ghost · cerchio vuoto = niente.<br>Il suono della batteria è sintetizzato nel browser.</p>
+  <div style="margin:20px 0 40px"><button class="secondary sm" id="modeBtn"></button></div>
+</main>
+<script>
+// Copia del file così com'è, usata per salvare i nuovi file
+const SRC = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
+let DATA = JSON.parse(document.getElementById('groove-data').textContent);
+const E = '-'.repeat(48);
+const INST = ['C', 'R', 'H', 'T1', 'S', 'T4', 'K'];
+const INST_V1 = ['H', 'T1', 'S', 'T4', 'K'];           // formato dei primi link
+const ROWS = [['C','Crash'], ['R','Ride'], ['H','Hi-hat'], ['T1','Tom 1'], ['S','Rullante'], ['T4','Tom basso'], ['K','Cassa']];
+const CYC = { C:['-','c'], R:['-','r'], H:['-','x','o'], T1:['-','o'], S:['-','o','O','g','x'], T4:['-','o'], K:['-','o'] };
+const CYMB = { C:{ c:'✱' }, R:{ r:'R' }, H:{ x:'×', o:'ø' } };
+const RES = [[8,'Ottavi'],[16,'Sedicesimi'],[12,'Terzine'],[24,'Terzine di 16esimi'],[48,'Fine (48)']];
+let editMode = DATA.mode === 'edit';
+let MEAS = [], cells = [];
+
+function emptyMeasure(res) { const m = { res: res || 16 }; INST.forEach(k => m[k] = E); return m; }
+function fix(m) { INST.forEach(k => { m[k] = ((m[k] || '') + E).slice(0, 48); });
+  // vecchia riga unica "Piatti": sposta crash e ride nelle loro righe
+  if (/[cr]/.test(m.H)) { let h = '', c = m.C.split(''), r = m.R.split('');
+    for (let p = 0; p < 48; p++) { const v = m.H[p]; if (v === 'c') { c[p] = 'c'; h += '-'; } else if (v === 'r') { r[p] = 'r'; h += '-'; } else h += v; }
+    m.H = h; m.C = c.join(''); m.R = r.join(''); } if (![8,12,16,24,48].includes(m.res)) m.res = autoRes(m); return m; }
+function hitPositions(m) { const pos = []; for (let p = 0; p < 48; p++) if (INST.some(k => m[k][p] !== '-')) pos.push(p); return pos; }
+function autoRes(m) { const pos = hitPositions(m);
+  if (pos.every(p => p % 3 === 0)) return 16; if (pos.every(p => p % 4 === 0)) return 12; if (pos.every(p => p % 2 === 0)) return 24; return 48; }
+DATA.sections.forEach(s => s.measures.forEach(fix));
+
+function flatten() {
+  MEAS = [];
+  DATA.sections.forEach((sec, si) => sec.measures.forEach((m, k) => MEAS.push({ m, sec: si, idx: k })));
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---------- simboli ----------
+function paint(el, k, v) {
+  el.className = 'cell'; el.textContent = '';
+  if (CYMB[k]) {
+    el.classList.add('cy');
+    if (v === '-') el.textContent = { C:'✱', R:'R', H:'×' }[k];
+    else { el.classList.add('on'); el.textContent = CYMB[k][v] || '×'; }
+  } else if (v !== '-') {
+    el.classList.add('on');
+    if (k === 'S') { if (v === 'O') el.textContent = '›'; else if (v === 'g') el.classList.add('ghost'); else if (v === 'x') el.textContent = '×'; }
+  }
+}
+
+// ---------- griglia ----------
+const grid = document.getElementById('grid');
+function render() {
+  flatten();
+  document.body.classList.toggle('edit', editMode);
+  document.querySelectorAll('.editonly').forEach(e => e.classList.toggle('hidden', !editMode));
+  document.getElementById('modeBtn').textContent = editMode ? '✓ Fine modifica' : '✏️ Modifica';
+  document.getElementById('titleH').textContent = DATA.title;
+  document.title = DATA.title;
+  grid.innerHTML = ''; cells = [];
+  const usedRows = editMode ? ROWS : ROWS.filter(([k]) => MEAS.some(x => /[^-]/.test(x.m[k])));
+  let mi = 0;
+  DATA.sections.forEach((sec, si) => {
+    const h = document.createElement('div'); h.className = 'sechead'; h.id = 'sec' + si;
+    if (editMode) {
+      h.innerHTML = `<button class="sm secplay" data-act="secplay" data-s="${si}">▶</button>
+        <input type="text" value="${esc(sec.name)}" data-secname="${si}">
+        <button class="secondary sm" data-act="secup" data-s="${si}">↑</button>
+        <button class="secondary sm" data-act="secdown" data-s="${si}">↓</button>
+        <button class="secondary sm" data-act="secdup" data-s="${si}">⧉ Duplica parte</button>
+        <button class="danger sm" data-act="secdel" data-s="${si}">Elimina parte</button>`;
+    } else h.innerHTML = `<button class="sm secplay" data-act="secplay" data-s="${si}">▶</button><h2>${esc(sec.name)}</h2>`;
+    grid.appendChild(h);
+    sec.measures.forEach((m, k) => {
+      const per = m.res / 4, box = document.createElement('div');
+      box.className = 'measure'; box.id = 'm' + mi;
+      let head = `<span>Battuta ${mi + 1}</span>`;
+      if (editMode) {
+        head += `<select data-res="${si}:${k}">${RES.map(([r, n]) => `<option value="${r}"${r === m.res ? ' selected' : ''}>${n}</option>`).join('')}</select>
+          <button class="secondary sm" data-act="mdup" data-s="${si}" data-k="${k}">⧉ Duplica</button>
+          <button class="secondary sm" data-act="madd" data-s="${si}" data-k="${k}">＋ Vuota dopo</button>
+          <button class="danger sm" data-act="mdel" data-s="${si}" data-k="${k}">🗑</button>`;
+      } else if (m.res === 12 || m.res === 24) head += '<span>· terzine</span>';
+      box.innerHTML = `<div class="mhead">${head}</div>`;
+      const cw = editMode ? 28 : 22, lw = 66;
+      cells[mi] = Array.from({ length: m.res }, () => []);
+      usedRows.forEach(([key, label]) => {
+        const row = document.createElement('div'); row.className = 'row';
+        row.style.gridTemplateColumns = `${lw}px repeat(4, 1fr)`;
+        row.style.minWidth = (lw + m.res * cw) + 'px';
+        row.innerHTML = `<div class="lab">${label}</div>`;
+        for (let b = 0; b < 4; b++) {
+          const beat = document.createElement('div'); beat.className = 'beat';
+          beat.style.gridTemplateColumns = `repeat(${per},1fr)`;
+          for (let s = 0; s < per; s++) {
+            const c = b * per + s, p = c * (48 / m.res), el = document.createElement('div');
+            paint(el, key, m[key][p]);
+            if (editMode) { el.dataset.m = mi; el.dataset.key = key; el.dataset.c = c; }
+            beat.appendChild(el); cells[mi][c].push(el);
+          }
+          row.appendChild(beat);
+        }
+        box.appendChild(row);
+      });
+      grid.appendChild(box); mi++;
+    });
+    if (editMode) {
+      const add = document.createElement('div'); add.className = 'srow';
+      add.innerHTML = `<button class="secondary sm" data-act="mend" data-s="${si}">＋ Battuta in “${esc(sec.name)}”</button>`;
+      grid.appendChild(add);
+    }
+  });
+  if (editMode) {
+    const add = document.createElement('div'); add.className = 'addsec';
+    add.innerHTML = `<button class="secondary" data-act="secnew">＋ Nuova parte</button>`;
+    grid.appendChild(add);
+  }
+  fillParts();
+  updateSecButtons();
+  staffDrawn = false;
+  if (!document.getElementById('staffWrap').classList.contains('hidden')) drawStaff();
+}
+
+// ---------- modifiche ----------
+grid.addEventListener('click', e => {
+  const cell = e.target.closest('.cell');
+  if (cell && editMode && cell.dataset.key) {
+    const { m } = MEAS[+cell.dataset.m], key = cell.dataset.key, p = (+cell.dataset.c) * (48 / m.res);
+    const cyc = CYC[key], v = m[key][p], nv = cyc[(cyc.indexOf(v) + 1) % cyc.length] || '-';
+    m[key] = m[key].slice(0, p) + nv + m[key].slice(p + 1);
+    paint(cell, key, nv); cell.dataset.m = cell.dataset.m;
+    staffDrawn = false;
+    if (nv !== '-') previewHit(key, nv);
+    return;
+  }
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const si = +b.dataset.s, k = +b.dataset.k, S = DATA.sections, act = b.dataset.act;
+  if (act === 'secplay') {
+    const same = playing && partEl.value === String(si);
+    if (playing) stop();
+    if (!same) { partEl.value = String(si); start(); }
+    return;
+  }
+  if (act === 'mdup') S[si].measures.splice(k + 1, 0, JSON.parse(JSON.stringify(S[si].measures[k])));
+  else if (act === 'madd') S[si].measures.splice(k + 1, 0, emptyMeasure(S[si].measures[k].res));
+  else if (act === 'mend') { const ms = S[si].measures; ms.push(emptyMeasure(ms.length ? ms[ms.length - 1].res : 16)); }
+  else if (act === 'mdel') {
+    if (S[si].measures.length === 1 && S.length === 1) { alert('Serve almeno una battuta.'); return; }
+    if (!confirm('Eliminare la battuta?')) return;
+    S[si].measures.splice(k, 1); if (!S[si].measures.length) S.splice(si, 1);
+  }
+  else if (act === 'secnew') S.push({ name: 'Parte ' + (S.length + 1), measures: [emptyMeasure(16)] });
+  else if (act === 'secdup') S.splice(si + 1, 0, Object.assign(JSON.parse(JSON.stringify(S[si])), { name: S[si].name + ' (copia)' }));
+  else if (act === 'secdel') { if (S.length === 1) { alert('Serve almeno una parte.'); return; } if (!confirm('Eliminare la parte “' + S[si].name + '”?')) return; S.splice(si, 1); }
+  else if (act === 'secup' && si > 0) [S[si - 1], S[si]] = [S[si], S[si - 1]];
+  else if (act === 'secdown' && si < S.length - 1) [S[si + 1], S[si]] = [S[si], S[si + 1]];
+  if (playing) stop();
+  render();
+});
+grid.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.secname !== undefined) { DATA.sections[+t.dataset.secname].name = t.value.trim() || 'Parte'; render(); return; }
+  if (t.dataset.res) {
+    const [si, k] = t.dataset.res.split(':').map(Number), m = DATA.sections[si].measures[k], nr = +t.value, u = 48 / nr;
+    const lost = hitPositions(m).filter(p => p % u !== 0);
+    if (lost.length && !confirm('Con questa griglia alcuni colpi non ci stanno e verranno cancellati. Continuare?')) { t.value = m.res; return; }
+    lost.forEach(p => INST.forEach(key => { m[key] = m[key].slice(0, p) + '-' + m[key].slice(p + 1); }));
+    m.res = nr; render();
+  }
+});
+document.getElementById('titleIn').oninput = e => { DATA.title = e.target.value || 'Groove'; document.getElementById('titleH').textContent = DATA.title; staffDrawn = false; };
+document.getElementById('tempoIn').onchange = e => { const v = Math.min(220, Math.max(40, +e.target.value || 80)); DATA.tempo = v; e.target.value = v; bpmEl.value = v; bpmV.textContent = v; staffDrawn = false; };
+document.getElementById('modeBtn').onclick = () => { editMode = !editMode; syncEditFields(); render(); window.scrollTo(0, 0); };
+function syncEditFields() { document.getElementById('titleIn').value = DATA.title; document.getElementById('tempoIn').value = DATA.tempo; }
+
+// ---------- import da Groove Scribe ----------
+function parseGrooveURL(url) {
+  const q = {};
+  (url.split('?')[1] || '').split('&').forEach(kv => { const i = kv.indexOf('='); if (i < 0) return;
+    let v = kv.slice(i + 1); try { v = decodeURIComponent(v.replace(/\+/g, '%2B')); } catch (e) {}
+    q[kv.slice(0, i).toLowerCase()] = v; });
+  const ts = q.timesig || '4/4';
+  if (ts !== '4/4') throw new Error('solo il 4/4 è supportato (questo link è in ' + ts + ')');
+  const div = parseInt(q.div || '16', 10);
+  if (48 % div !== 0) throw new Error('suddivisione ' + div + ' non supportata');
+  const n = Math.max(1, Math.min(32, parseInt(q.measures || '1', 10) || 1));
+  const tracks = {};
+  const take = key => { const s = q[key.toLowerCase()]; return s ? s.replace(/[|\s]/g, '') : null; };
+  const map = {
+    H: c => ({ x:'x', X:'x', '+':'x', o:'o', n:'x', N:'x', m:'x' }[c] || '-'),
+    C: c => (c === 'c' || c === 's') ? 'c' : '-',
+    R: c => (c === 'r' || c === 'b') ? 'r' : '-',
+    S: c => ({ o:'o', O:'O', g:'g', x:'x', f:'O' }[c] || (c === '-' ? '-' : 'o')),
+    K: c => (c === 'o' || c === 'X') ? 'o' : '-',
+    T: c => c === '-' ? '-' : 'o',
+  };
+  const measures = Array.from({ length: n }, () => emptyMeasure(div === 48 ? 16 : div));
+  const put = (target, str, fn) => { if (!str) return;
+    for (let i = 0; i < Math.min(str.length, n * div); i++) { const v = fn(str[i]); if (v === '-') continue;
+      const mi = Math.floor(i / div), p = (i % div) * (48 / div), m = measures[mi];
+      m[target] = m[target].slice(0, p) + v + m[target].slice(p + 1); } };
+  put('H', take('H'), map.H); put('C', take('H'), map.C); put('R', take('H'), map.R); put('S', take('S'), map.S);
+  put('K', take('K') || take('B'), map.K);
+  put('T1', take('T1'), map.T); put('T1', take('T2'), map.T);
+  put('T4', take('T3'), map.T); put('T4', take('T4'), map.T);
+  measures.forEach(m => { m.res = div === 48 ? autoRes(m) : div; });
+  return { measures, tempo: parseInt(q.tempo || '0', 10) || null };
+}
+document.getElementById('importBtn').onclick = () => {
+  const txt = document.getElementById('importTxt').value, msg = document.getElementById('importMsg');
+  const urls = txt.match(/https?:\/\/\S+/g) || [];
+  if (!urls.length) { msg.className = 'msg err'; msg.textContent = 'Non trovo nessun link.'; return; }
+  const wasEmpty = DATA.sections.length === 1 && DATA.sections[0].measures.length === 1 && !hitPositions(DATA.sections[0].measures[0]).length;
+  let ok = 0; const errs = [];
+  urls.forEach((u, i) => {
+    try { const r = parseGrooveURL(u);
+      if (wasEmpty && ok === 0) DATA.sections = [];
+      DATA.sections.push({ name: 'Parte ' + (DATA.sections.length + 1), measures: r.measures });
+      if (r.tempo && (wasEmpty && ok === 0)) { DATA.tempo = r.tempo; bpmEl.value = r.tempo; bpmV.textContent = r.tempo; }
+      ok++;
+    } catch (e) { errs.push('Link ' + (i + 1) + ': ' + e.message); }
+  });
+  msg.className = 'msg' + (errs.length ? ' err' : '');
+  msg.textContent = `Importati ${ok} link.` + (errs.length ? ' ' + errs.join(' · ') : ' Ora puoi rinominare le parti.');
+  if (ok) document.getElementById('importTxt').value = '';
+  syncEditFields(); render();
+};
+
+// ---------- link con lo spartito dentro ----------
+const b64u = bytes => { let s = ''; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = str => { const s = atob(str.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+function packData() {
+  // salva solo le righe usate: [res, "H:....", ...]
+  return { v: 2, t: DATA.title, b: DATA.tempo, s: DATA.sections.map(sec => [sec.name, sec.measures.map(m => [m.res, ...INST.filter(k => /[^-]/.test(m[k])).map(k => k + ':' + m[k])])]) };
+}
+function unpackData(o) {
+  return { title: String(o.t || 'Groove'), tempo: +o.b || 80, mode: 'player',
+    sections: o.s.map(([name, ms]) => ({ name: String(name), measures: ms.map(a => { const m = { res: +a[0] };
+      if (o.v === 1) INST_V1.forEach((k, i) => m[k] = String(a[i + 1] || ''));
+      else a.slice(1).forEach(x => { const i = String(x).indexOf(':'); const k = String(x).slice(0, i); if (INST.includes(k)) m[k] = String(x).slice(i + 1); });
+      return fix(m); }) })) };
+}
+async function makeLink() {
+  const raw = new TextEncoder().encode(JSON.stringify(packData()));
+  let code;
+  if (window.CompressionStream) code = 'z' + b64u(await pipe(raw, new CompressionStream('deflate-raw')));
+  else code = 'j' + b64u(raw);
+  return location.href.split('#')[0] + '#g=' + code;
+}
+async function readLink() {
+  const h = location.hash;
+  if (!h.startsWith('#g=')) return false;
+  try {
+    const code = h.slice(3), bytes = unb64u(code.slice(1));
+    const raw = code[0] === 'z' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes;
+    DATA = unpackData(JSON.parse(new TextDecoder().decode(raw)));
+    editMode = false; bpmEl.value = DATA.tempo; bpmV.textContent = DATA.tempo;
+    syncEditFields(); render(); return true;
+  } catch (e) {
+    document.getElementById('grid').insertAdjacentHTML('beforebegin', '<p class="msg err">Questo link non è valido o è incompleto (forse è stato tagliato copiandolo).</p>');
+    return false;
+  }
+}
+window.addEventListener('hashchange', () => { if (playing) stop(); readLink(); });
+function linkWarn() {
+  if (location.protocol === 'file:') { const m = document.getElementById('linkMsg'); m.className = 'msg err';
+    m.textContent = 'Stai usando la pagina come file sul telefono: il link funzionerà solo quando la pagina sarà online (GitHub Pages). Per ora puoi usare “Salva file di backup”.'; return true; }
+  return false;
+}
+async function copyLink(url) {
+  const msg = document.getElementById('linkMsg');
+  try { await navigator.clipboard.writeText(url); msg.className = 'msg'; msg.textContent = 'Link copiato (' + url.length + ' caratteri): incollalo su WhatsApp.'; }
+  catch (e) { msg.className = 'msg'; msg.innerHTML = 'Copia questo link:<br><textarea readonly style="min-height:90px">' + esc(url) + '</textarea>'; msg.querySelector('textarea').select(); }
+}
+// Condividi: menu di condivisione del telefono, altrimenti copia il link
+document.getElementById('share').onclick = async () => {
+  if (linkWarn()) return;
+  const url = await makeLink();
+  try { if (!navigator.share) throw new Error(); await navigator.share({ title: DATA.title, text: DATA.title, url }); }
+  catch (e) { if (e && e.name === 'AbortError') return; copyLink(url); }
+};
+
+// ---------- salvataggio ----------
+function buildFile(mode) {
+  const data = Object.assign({}, DATA, { mode });
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  return SRC
+    .replace(/(<script id="groove-data" type="application\/json">)[\s\S]*?(<\/script>)/, (_, a, b) => a + json + b)
+    .replace(/<title>[\s\S]*?<\/title>/, '<title>' + esc(DATA.title) + '</title>');
+}
+function fileName(suffix) { return (DATA.title || 'groove').replace(/[^\w\- àèéìòù]+/gi, '').trim().replace(/\s+/g, '_') + suffix + '.html'; }
+function download(mode, suffix) {
+  const blob = new Blob([buildFile(mode)], { type: 'text/html' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName(suffix);
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  const msg = document.getElementById('saveMsg'); msg.className = 'msg';
+  msg.textContent = 'Salvato “' + a.download + '” nei Download.';
+}
+document.getElementById('saveBackup').onclick = () => download('edit', '_backup');
+
+// ---------- spartito (abcjs) ----------
+function beatABC(ev) {
+  const n0 = ev.length;
+  if (ev.every(e => !e)) return 'z4';
+  const fits = n => n0 % n === 0 && ev.every((e, i) => !e || i % (n0 / n) === 0);
+  const sub = n => Array.from({ length: n }, (_, i) => ev[i * (n0 / n)]);
+  for (const n of [1, 2, 4]) if (fits(n)) {
+    const s = sub(n), u = 4 / n; let out = '', i = 0;
+    while (i < n) { let j = i + 1; while (j < n && !s[j]) j++; const len = (j - i) * u; out += (s[i] || 'z') + (len === 1 ? '' : len); i = j; }
+    return out;
+  }
+  if (fits(3)) return '(3' + sub(3).map(e => (e || 'z') + '2').join('');
+  if (fits(6)) return '(6:4:6' + sub(6).map(e => (e || 'z')).join('');
+  return '(12:8:12' + sub(12).map(e => (e || 'z') + '/').join('');
+}
+function measureABC(m, F) {
+  const per = m.res / 4; let out = '';
+  for (let b = 0; b < 4; b++) {
+    if (b % 2 === 0 && (2 * per) % 3 === 0) {          // terzina di semiminime su due tempi
+      const L = 2 * per, ev = Array.from({ length: L }, (_, i) => F(b * per + i)), t = L / 3;
+      const onlyThirds = ev.every((e, i) => !e || i % t === 0);
+      if (onlyThirds && (ev[t] || ev[2 * t]) && !ev.some((e, i) => e && i === per)) {
+        out += '(3' + [0, t, 2 * t].map(i => (ev[i] || 'z') + '4').join('') + ' '; b++; continue;
+      }
+    }
+    out += beatABC(Array.from({ length: per }, (_, i) => F(b * per + i))) + ' ';
+  }
+  return out;
+}
+function buildABC() {
+  const up = [], dn = [];
+  MEAS.forEach(({ m, sec, idx }, i) => {
+    const u = 48 / m.res;
+    const U = c => { const p = c * u, n = [], ann = [];
+      const s = m.S[p], h = m.H[p];
+      if (m.C[p] !== '-') n.push('!style=x!a'); if (m.R[p] !== '-') n.push('!style=x!f');
+      if (s !== '-') { n.push(s === 'x' ? '!style=x!c' : 'c'); if (s === 'O') ann.push('"^>"'); if (s === 'g') ann.push('"^(g)"'); }
+      if (m.T1[p] !== '-') n.push('e');
+      if (h === 'x') n.push('!style=x!g'); else if (h === 'o') { n.push('!style=x!g'); ann.push('"^o"'); }
+      return n.length ? ann.join('') + (n.length > 1 ? '[' + n.join('') + ']' : n[0]) : ''; };
+    const D = c => { const p = c * u, n = [];
+      if (m.K[p] !== '-') n.push('F'); if (m.T4[p] !== '-') n.push('A');
+      return n.length ? (n.length > 1 ? '[' + n.join('') + ']' : n[0]) : ''; };
+    const label = idx === 0 ? `"^${DATA.sections[sec].name.replace(/"/g, "'")}"` : '';
+    const bar = i === MEAS.length - 1 ? '|]' : '|';
+    up.push(label + measureABC(m, U) + bar); dn.push(measureABC(m, D) + bar);
+  });
+  let body = '';
+  for (let i = 0; i < MEAS.length; i += 4) body += `[V:1] ${up.slice(i, i + 4).join(' ')}\n[V:2] ${dn.slice(i, i + 4).join(' ')}\n`;
+  return `X:1\nT:${DATA.title.replace(/\n/g, ' ')}\nM:4/4\nL:1/16\nQ:1/4=${DATA.tempo}\n%%score (1 2)\nV:1 stem=up\nV:2 stem=down\nK:C clef=perc\n${body}`;
+}
+let staffDrawn = false;
+function drawStaff() {
+  if (staffDrawn) return;
+  const el = document.getElementById('notation');
+  if (!window.ABCJS) { el.textContent = 'Spartito non disponibile (libreria non caricata). La griglia funziona comunque.'; return; }
+  el.innerHTML = '';
+  ABCJS.renderAbc('notation', buildABC(), { responsive: 'resize', staffwidth: 900 });
+  staffDrawn = true;
+}
+const tGrid = document.getElementById('tGrid'), tStaff = document.getElementById('tStaff');
+function show(w) {
+  grid.classList.toggle('hidden', w !== 'grid');
+  document.getElementById('staffWrap').classList.toggle('hidden', w !== 'staff');
+  tGrid.classList.toggle('sel', w === 'grid'); tStaff.classList.toggle('sel', w === 'staff');
+  if (w === 'staff') drawStaff();
+}
+tGrid.onclick = () => show('grid'); tStaff.onclick = () => show('staff');
+
+// ---------- scelta parte ----------
+const partEl = document.getElementById('part');
+function fillParts() {
+  const cur = partEl.value;
+  partEl.innerHTML = '<option value="all">Tutto</option>' + DATA.sections.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('');
+  partEl.value = (cur && cur !== 'all' && +cur < DATA.sections.length) ? cur : 'all';
+}
+function range() {
+  if (partEl.value === 'all') return [0, MEAS.length];
+  const si = +partEl.value, a = MEAS.findIndex(x => x.sec === si);
+  return [a, a + DATA.sections[si].measures.length];
+}
+partEl.onchange = () => { if (playing) { stop(); start(); } else if (partEl.value !== 'all') document.getElementById('sec' + partEl.value).scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+
+// ---------- audio ----------
+let ctx = null, noiseBuf = null, drumBus = null;
+const bpmEl = document.getElementById('bpm'), bpmV = document.getElementById('bpmv'), loopEl = document.getElementById('loop');
+const dvol = document.getElementById('dvol');
+bpmEl.value = DATA.tempo; bpmV.textContent = DATA.tempo;
+function initAudio() {
+  if (ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  drumBus = ctx.createGain(); drumBus.connect(ctx.destination);
+  setVols();
+}
+function setVols() { if (!ctx) return; drumBus.gain.value = (+dvol.value / 100) ** 2; }
+dvol.oninput = setVols;
+function noise(t, dur, type, freq, gain, q) {
+  const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; if (q) f.Q.value = q;
+  const g = ctx.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f).connect(g).connect(drumBus); s.start(t); s.stop(t + dur + 0.02);
+}
+function tone(t, f0, f1, dur, gain, type) {
+  const o = ctx.createOscillator(); o.type = type || 'sine';
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = ctx.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(drumBus); o.start(t); o.stop(t + dur + 0.02);
+}
+const SND = {
+  K: { o: t => tone(t, 140, 45, 0.35, 1.0) },
+  T4: { o: t => { tone(t, 120, 80, 0.35, 0.7); noise(t, 0.08, 'lowpass', 800, 0.15); } },
+  T1: { o: t => { tone(t, 210, 140, 0.28, 0.6); noise(t, 0.06, 'lowpass', 1200, 0.12); } },
+  S: { o: t => { noise(t, 0.2, 'highpass', 1500, 0.55); tone(t, 220, 160, 0.1, 0.3); },
+       O: t => { noise(t, 0.22, 'highpass', 1500, 0.85); tone(t, 220, 160, 0.1, 0.45); },
+       g: t => noise(t, 0.08, 'highpass', 1800, 0.15),
+       x: t => { tone(t, 1700, 1200, 0.035, 0.35, 'triangle'); noise(t, 0.03, 'bandpass', 2500, 0.2, 2); } },
+  H: { x: t => noise(t, 0.045, 'highpass', 7500, 0.22),
+       o: t => noise(t, 0.35, 'highpass', 6500, 0.22) },
+  C: { c: t => noise(t, 1.3, 'highpass', 4500, 0.4) },
+  R: { r: t => { noise(t, 0.6, 'bandpass', 6000, 0.18, 1.5); tone(t, 3200, 3100, 0.5, 0.04, 'triangle'); } },
+};
+function playHit(key, v, t) { const f = SND[key] && SND[key][v]; if (f) f(t); }
+function previewHit(key, v) { try { initAudio(); ctx.resume(); playHit(key, v, ctx.currentTime + 0.01); } catch (e) {} }
+
+bpmEl.oninput = () => { bpmV.textContent = bpmEl.value; };
+
+let playing = false, nextTime = 0, step = 0, endStep = 0, startStep = 0, timer = null, lastHL = [];
+const stepDur = () => 60 / (+bpmEl.value) / 12;
+function schedule() {
+  while (nextTime < ctx.currentTime + 0.12) {
+    if (step >= MEAS.length * 48) step = startStep;
+    const mIdx = Math.floor(step / 48), p = step % 48, m = MEAS[mIdx].m;
+    INST.forEach(k => { const v = m[k][p]; if (v !== '-') playHit(k, v, nextTime); });
+    const u = 48 / m.res;
+    if (p % u === 0) { const c = p / u; setTimeout(() => highlight(mIdx, c), Math.max(0, (nextTime - ctx.currentTime) * 1000)); }
+    nextTime += stepDur(); step++;
+    if (step >= endStep) {
+      if (loopEl.checked) step = startStep;
+      else { const t = (nextTime - ctx.currentTime) * 1000; clearInterval(timer); timer = null; setTimeout(stop, t); return; }
+    }
+  }
+}
+function highlight(mIdx, c) {
+  if (!playing) return;
+  lastHL.forEach(e => e.classList.remove('now'));
+  document.querySelectorAll('.measure.playing').forEach(e => { if (e.id !== 'm' + mIdx) e.classList.remove('playing'); });
+  const box = document.getElementById('m' + mIdx); if (!box || !cells[mIdx]) return;
+  if (!box.classList.contains('playing')) { box.classList.add('playing'); if (!grid.classList.contains('hidden') && !editMode) box.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  lastHL = cells[mIdx][c] || []; lastHL.forEach(e => e.classList.add('now'));
+}
+function start() {
+  try { initAudio(); ctx.resume(); } catch (e) { return; }
+  const [a, b] = range(); startStep = a * 48; endStep = b * 48;
+  playing = true; step = startStep; nextTime = ctx.currentTime + 0.1;
+  timer = setInterval(schedule, 25); schedule();
+  playBtn.textContent = '■ Stop'; updateSecButtons();
+}
+function stop() {
+  playing = false; if (timer) clearInterval(timer); timer = null;
+  lastHL.forEach(e => e.classList.remove('now'));
+  document.querySelectorAll('.measure.playing').forEach(e => e.classList.remove('playing'));
+  playBtn.textContent = '▶ Play'; updateSecButtons();
+}
+function updateSecButtons() {
+  document.querySelectorAll('.secplay').forEach(b => {
+    const on = playing && partEl.value === b.dataset.s;
+    b.textContent = on ? '■' : '▶'; b.classList.toggle('secondary', playing && !on);
+  });
+}
+const playBtn = document.getElementById('play');
+playBtn.onclick = () => playing ? stop() : start();
+
+syncEditFields();
+render();
+readLink();
+</script>
+</body>
+</html>

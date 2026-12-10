@@ -33,6 +33,7 @@
   .mute { color:var(--mute); font-size:13px; }
   .sechead { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:18px 0 8px; }
   .sechead h2 { font-size:15px; margin:0; }
+  .secplay { min-width:40px; padding:6px 12px; }
   .sechead input { font-weight:650; width:180px; }
   .measure { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px 12px; margin-bottom:10px; overflow-x:auto; }
   .measure.playing { border-color:var(--accent); box-shadow:0 0 0 2px rgba(47,125,225,.18); }
@@ -81,20 +82,20 @@
       <div id="importMsg" class="msg"></div>
     </div>
     <div class="srow" style="margin-top:14px">
-      <button id="saveStudent">💾 Salva per studenti</button>
-      <button class="secondary" id="shareStudent">📤 Condividi</button>
-      <button class="secondary" id="saveDraft">Salva bozza modificabile</button>
+      <button id="share">📤 Condividi</button>
+      <button class="secondary" id="saveBackup">💾 Salva file di backup</button>
     </div>
+    <div id="linkMsg" class="msg"></div>
     <div id="saveMsg" class="msg"></div>
-    <p class="note">Tocca i cerchi per mettere o togliere i colpi. Toccando più volte cambi tipo di colpo:
-      <b>Piatti</b> × hi-hat → ø hi-hat aperto → ✱ crash → R ride · <b>Rullante</b> normale → › accentato → ghost (piccolo) → × cross-stick.<br>
-      “Salva per studenti” crea un file che si apre già in modalità ascolto. “Salva bozza” crea un file che si riapre in modifica. Ogni file salvato contiene tutto: si può sempre riaprire e modificare con il tasto “Modifica” in fondo.</p>
+    <p class="note"><b>Condividi</b> crea un link che contiene tutto lo spartito: lo studente lo apre e trova griglia, spartito e play. Funziona quando questa pagina è online (per esempio su GitHub Pages).<br>Tocca i cerchi per mettere o togliere i colpi. Toccando più volte cambi tipo di colpo:
+      <b>Hi-hat</b> × chiuso → ø aperto · <b>Crash</b> ✱ · <b>Ride</b> R · <b>Rullante</b> normale → › accentato → ghost (piccolo) → × cross-stick.<br>
+      “Salva file di backup” scarica una copia del lavoro che si riapre in modifica.</p>
   </section>
 
 
   <div id="grid"></div>
   <div id="staffWrap" class="card hidden"><div id="notation"></div></div>
-  <p class="note">✱ crash · × hi-hat · ø hi-hat aperto · R ride · › rullante accentato · cerchio piccolo grigio = ghost · cerchio vuoto = niente.<br>Il suono della batteria è sintetizzato nel browser.</p>
+  <p class="note">Simboli neri = si suona, grigi = vuoto · ø hi-hat aperto · › rullante accentato · cerchio piccolo grigio = ghost · cerchio vuoto = niente.<br>Il suono della batteria è sintetizzato nel browser.</p>
   <div style="margin:20px 0 40px"><button class="secondary sm" id="modeBtn"></button></div>
 </main>
 <script>
@@ -103,15 +104,21 @@ const SRC = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
 
 let DATA = JSON.parse(document.getElementById('groove-data').textContent);
 const E = '-'.repeat(48);
-const INST = ['H', 'T1', 'S', 'T4', 'K'];
-const ROWS = [['H','Piatti'], ['T1','Tom 1'], ['S','Rullante'], ['T4','Tom basso'], ['K','Cassa']];
-const CYC = { H:['-','x','o','c','r'], T1:['-','o'], S:['-','o','O','g','x'], T4:['-','o'], K:['-','o'] };
+const INST = ['C', 'R', 'H', 'T1', 'S', 'T4', 'K'];
+const INST_V1 = ['H', 'T1', 'S', 'T4', 'K'];           // formato dei primi link
+const ROWS = [['C','Crash'], ['R','Ride'], ['H','Hi-hat'], ['T1','Tom 1'], ['S','Rullante'], ['T4','Tom basso'], ['K','Cassa']];
+const CYC = { C:['-','c'], R:['-','r'], H:['-','x','o'], T1:['-','o'], S:['-','o','O','g','x'], T4:['-','o'], K:['-','o'] };
+const CYMB = { C:{ c:'✱' }, R:{ r:'R' }, H:{ x:'×', o:'ø' } };
 const RES = [[8,'Ottavi'],[16,'Sedicesimi'],[12,'Terzine'],[24,'Terzine di 16esimi'],[48,'Fine (48)']];
 let editMode = DATA.mode === 'edit';
 let MEAS = [], cells = [];
 
 function emptyMeasure(res) { const m = { res: res || 16 }; INST.forEach(k => m[k] = E); return m; }
-function fix(m) { INST.forEach(k => { m[k] = ((m[k] || '') + E).slice(0, 48); }); if (![8,12,16,24,48].includes(m.res)) m.res = autoRes(m); return m; }
+function fix(m) { INST.forEach(k => { m[k] = ((m[k] || '') + E).slice(0, 48); });
+  // vecchia riga unica "Piatti": sposta crash e ride nelle loro righe
+  if (/[cr]/.test(m.H)) { let h = '', c = m.C.split(''), r = m.R.split('');
+    for (let p = 0; p < 48; p++) { const v = m.H[p]; if (v === 'c') { c[p] = 'c'; h += '-'; } else if (v === 'r') { r[p] = 'r'; h += '-'; } else h += v; }
+    m.H = h; m.C = c.join(''); m.R = r.join(''); } if (![8,12,16,24,48].includes(m.res)) m.res = autoRes(m); return m; }
 function hitPositions(m) { const pos = []; for (let p = 0; p < 48; p++) if (INST.some(k => m[k][p] !== '-')) pos.push(p); return pos; }
 function autoRes(m) { const pos = hitPositions(m);
   if (pos.every(p => p % 3 === 0)) return 16; if (pos.every(p => p % 4 === 0)) return 12; if (pos.every(p => p % 2 === 0)) return 24; return 48; }
@@ -126,10 +133,10 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 // ---------- simboli ----------
 function paint(el, k, v) {
   el.className = 'cell'; el.textContent = '';
-  if (k === 'H') {
+  if (CYMB[k]) {
     el.classList.add('cy');
-    if (v === '-') el.textContent = '×';
-    else { el.classList.add('on'); el.textContent = { x:'×', o:'ø', c:'✱', r:'R' }[v] || '×'; }
+    if (v === '-') el.textContent = { C:'✱', R:'R', H:'×' }[k];
+    else { el.classList.add('on'); el.textContent = CYMB[k][v] || '×'; }
   } else if (v !== '-') {
     el.classList.add('on');
     if (k === 'S') { if (v === 'O') el.textContent = '›'; else if (v === 'g') el.classList.add('ghost'); else if (v === 'x') el.textContent = '×'; }
@@ -151,12 +158,13 @@ function render() {
   DATA.sections.forEach((sec, si) => {
     const h = document.createElement('div'); h.className = 'sechead'; h.id = 'sec' + si;
     if (editMode) {
-      h.innerHTML = `<input type="text" value="${esc(sec.name)}" data-secname="${si}">
+      h.innerHTML = `<button class="sm secplay" data-act="secplay" data-s="${si}">▶</button>
+        <input type="text" value="${esc(sec.name)}" data-secname="${si}">
         <button class="secondary sm" data-act="secup" data-s="${si}">↑</button>
         <button class="secondary sm" data-act="secdown" data-s="${si}">↓</button>
         <button class="secondary sm" data-act="secdup" data-s="${si}">⧉ Duplica parte</button>
         <button class="danger sm" data-act="secdel" data-s="${si}">Elimina parte</button>`;
-    } else h.innerHTML = `<h2>${esc(sec.name)}</h2>`;
+    } else h.innerHTML = `<button class="sm secplay" data-act="secplay" data-s="${si}">▶</button><h2>${esc(sec.name)}</h2>`;
     grid.appendChild(h);
     sec.measures.forEach((m, k) => {
       const per = m.res / 4, box = document.createElement('div');
@@ -203,6 +211,7 @@ function render() {
     grid.appendChild(add);
   }
   fillParts();
+  updateSecButtons();
   staffDrawn = false;
   if (!document.getElementById('staffWrap').classList.contains('hidden')) drawStaff();
 }
@@ -221,6 +230,12 @@ grid.addEventListener('click', e => {
   }
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const si = +b.dataset.s, k = +b.dataset.k, S = DATA.sections, act = b.dataset.act;
+  if (act === 'secplay') {
+    const same = playing && partEl.value === String(si);
+    if (playing) stop();
+    if (!same) { partEl.value = String(si); start(); }
+    return;
+  }
   if (act === 'mdup') S[si].measures.splice(k + 1, 0, JSON.parse(JSON.stringify(S[si].measures[k])));
   else if (act === 'madd') S[si].measures.splice(k + 1, 0, emptyMeasure(S[si].measures[k].res));
   else if (act === 'mend') { const ms = S[si].measures; ms.push(emptyMeasure(ms.length ? ms[ms.length - 1].res : 16)); }
@@ -267,7 +282,9 @@ function parseGrooveURL(url) {
   const tracks = {};
   const take = key => { const s = q[key.toLowerCase()]; return s ? s.replace(/[|\s]/g, '') : null; };
   const map = {
-    H: c => ({ x:'x', X:'x', '+':'x', o:'o', c:'c', r:'r', b:'r', s:'c' }[c] || (c === '-' ? '-' : 'x')),
+    H: c => ({ x:'x', X:'x', '+':'x', o:'o', n:'x', N:'x', m:'x' }[c] || '-'),
+    C: c => (c === 'c' || c === 's') ? 'c' : '-',
+    R: c => (c === 'r' || c === 'b') ? 'r' : '-',
     S: c => ({ o:'o', O:'O', g:'g', x:'x', f:'O' }[c] || (c === '-' ? '-' : 'o')),
     K: c => (c === 'o' || c === 'X') ? 'o' : '-',
     T: c => c === '-' ? '-' : 'o',
@@ -277,7 +294,7 @@ function parseGrooveURL(url) {
     for (let i = 0; i < Math.min(str.length, n * div); i++) { const v = fn(str[i]); if (v === '-') continue;
       const mi = Math.floor(i / div), p = (i % div) * (48 / div), m = measures[mi];
       m[target] = m[target].slice(0, p) + v + m[target].slice(p + 1); } };
-  put('H', take('H'), map.H); put('S', take('S'), map.S);
+  put('H', take('H'), map.H); put('C', take('H'), map.C); put('R', take('H'), map.R); put('S', take('S'), map.S);
   put('K', take('K') || take('B'), map.K);
   put('T1', take('T1'), map.T); put('T1', take('T2'), map.T);
   put('T4', take('T3'), map.T); put('T4', take('T4'), map.T);
@@ -304,6 +321,61 @@ document.getElementById('importBtn').onclick = () => {
   syncEditFields(); render();
 };
 
+// ---------- link con lo spartito dentro ----------
+const b64u = bytes => { let s = ''; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = str => { const s = atob(str.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+function packData() {
+  // salva solo le righe usate: [res, "H:....", ...]
+  return { v: 2, t: DATA.title, b: DATA.tempo, s: DATA.sections.map(sec => [sec.name, sec.measures.map(m => [m.res, ...INST.filter(k => /[^-]/.test(m[k])).map(k => k + ':' + m[k])])]) };
+}
+function unpackData(o) {
+  return { title: String(o.t || 'Groove'), tempo: +o.b || 80, mode: 'player',
+    sections: o.s.map(([name, ms]) => ({ name: String(name), measures: ms.map(a => { const m = { res: +a[0] };
+      if (o.v === 1) INST_V1.forEach((k, i) => m[k] = String(a[i + 1] || ''));
+      else a.slice(1).forEach(x => { const i = String(x).indexOf(':'); const k = String(x).slice(0, i); if (INST.includes(k)) m[k] = String(x).slice(i + 1); });
+      return fix(m); }) })) };
+}
+async function makeLink() {
+  const raw = new TextEncoder().encode(JSON.stringify(packData()));
+  let code;
+  if (window.CompressionStream) code = 'z' + b64u(await pipe(raw, new CompressionStream('deflate-raw')));
+  else code = 'j' + b64u(raw);
+  return location.href.split('#')[0] + '#g=' + code;
+}
+async function readLink() {
+  const h = location.hash;
+  if (!h.startsWith('#g=')) return false;
+  try {
+    const code = h.slice(3), bytes = unb64u(code.slice(1));
+    const raw = code[0] === 'z' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes;
+    DATA = unpackData(JSON.parse(new TextDecoder().decode(raw)));
+    editMode = false; bpmEl.value = DATA.tempo; bpmV.textContent = DATA.tempo;
+    syncEditFields(); render(); return true;
+  } catch (e) {
+    document.getElementById('grid').insertAdjacentHTML('beforebegin', '<p class="msg err">Questo link non è valido o è incompleto (forse è stato tagliato copiandolo).</p>');
+    return false;
+  }
+}
+window.addEventListener('hashchange', () => { if (playing) stop(); readLink(); });
+function linkWarn() {
+  if (location.protocol === 'file:') { const m = document.getElementById('linkMsg'); m.className = 'msg err';
+    m.textContent = 'Stai usando la pagina come file sul telefono: il link funzionerà solo quando la pagina sarà online (GitHub Pages). Per ora puoi usare “Salva file di backup”.'; return true; }
+  return false;
+}
+async function copyLink(url) {
+  const msg = document.getElementById('linkMsg');
+  try { await navigator.clipboard.writeText(url); msg.className = 'msg'; msg.textContent = 'Link copiato (' + url.length + ' caratteri): incollalo su WhatsApp.'; }
+  catch (e) { msg.className = 'msg'; msg.innerHTML = 'Copia questo link:<br><textarea readonly style="min-height:90px">' + esc(url) + '</textarea>'; msg.querySelector('textarea').select(); }
+}
+// Condividi: menu di condivisione del telefono, altrimenti copia il link
+document.getElementById('share').onclick = async () => {
+  if (linkWarn()) return;
+  const url = await makeLink();
+  try { if (!navigator.share) throw new Error(); await navigator.share({ title: DATA.title, text: DATA.title, url }); }
+  catch (e) { if (e && e.name === 'AbortError') return; copyLink(url); }
+};
+
 // ---------- salvataggio ----------
 function buildFile(mode) {
   const data = Object.assign({}, DATA, { mode });
@@ -321,21 +393,7 @@ function download(mode, suffix) {
   const msg = document.getElementById('saveMsg'); msg.className = 'msg';
   msg.textContent = 'Salvato “' + a.download + '” nei Download.';
 }
-document.getElementById('saveStudent').onclick = () => download('player', '');
-document.getElementById('saveDraft').onclick = () => download('edit', '_bozza');
-document.getElementById('shareStudent').onclick = async () => {
-  const msg = document.getElementById('saveMsg');
-  try {
-    const f = new File([buildFile('player')], fileName(''), { type: 'text/html' });
-    if (!navigator.canShare || !navigator.canShare({ files: [f] })) throw new Error('no-share');
-    await navigator.share({ files: [f], title: DATA.title });
-    msg.className = 'msg'; msg.textContent = 'Condiviso.';
-  } catch (e) {
-    if (e && e.name === 'AbortError') return;
-    msg.className = 'msg err'; msg.textContent = 'Condivisione diretta non disponibile qui: uso “Salva per studenti”, poi manda il file dai Download.';
-    download('player', '');
-  }
-};
+document.getElementById('saveBackup').onclick = () => download('edit', '_backup');
 
 // ---------- spartito (abcjs) ----------
 function beatABC(ev) {
@@ -372,10 +430,10 @@ function buildABC() {
     const u = 48 / m.res;
     const U = c => { const p = c * u, n = [], ann = [];
       const s = m.S[p], h = m.H[p];
+      if (m.C[p] !== '-') n.push('!style=x!a'); if (m.R[p] !== '-') n.push('!style=x!f');
       if (s !== '-') { n.push(s === 'x' ? '!style=x!c' : 'c'); if (s === 'O') ann.push('"^>"'); if (s === 'g') ann.push('"^(g)"'); }
       if (m.T1[p] !== '-') n.push('e');
       if (h === 'x') n.push('!style=x!g'); else if (h === 'o') { n.push('!style=x!g'); ann.push('"^o"'); }
-      else if (h === 'c') n.push('!style=x!a'); else if (h === 'r') n.push('!style=x!f');
       return n.length ? ann.join('') + (n.length > 1 ? '[' + n.join('') + ']' : n[0]) : ''; };
     const D = c => { const p = c * u, n = [];
       if (m.K[p] !== '-') n.push('F'); if (m.T4[p] !== '-') n.push('A');
@@ -456,9 +514,9 @@ const SND = {
        g: t => noise(t, 0.08, 'highpass', 1800, 0.15),
        x: t => { tone(t, 1700, 1200, 0.035, 0.35, 'triangle'); noise(t, 0.03, 'bandpass', 2500, 0.2, 2); } },
   H: { x: t => noise(t, 0.045, 'highpass', 7500, 0.22),
-       o: t => noise(t, 0.35, 'highpass', 6500, 0.22),
-       c: t => noise(t, 1.3, 'highpass', 4500, 0.4),
-       r: t => { noise(t, 0.6, 'bandpass', 6000, 0.18, 1.5); tone(t, 3200, 3100, 0.5, 0.04, 'triangle'); } },
+       o: t => noise(t, 0.35, 'highpass', 6500, 0.22) },
+  C: { c: t => noise(t, 1.3, 'highpass', 4500, 0.4) },
+  R: { r: t => { noise(t, 0.6, 'bandpass', 6000, 0.18, 1.5); tone(t, 3200, 3100, 0.5, 0.04, 'triangle'); } },
 };
 function playHit(key, v, t) { const f = SND[key] && SND[key][v]; if (f) f(t); }
 function previewHit(key, v) { try { initAudio(); ctx.resume(); playHit(key, v, ctx.currentTime + 0.01); } catch (e) {} }
@@ -494,19 +552,26 @@ function start() {
   const [a, b] = range(); startStep = a * 48; endStep = b * 48;
   playing = true; step = startStep; nextTime = ctx.currentTime + 0.1;
   timer = setInterval(schedule, 25); schedule();
-  playBtn.textContent = '■ Stop';
+  playBtn.textContent = '■ Stop'; updateSecButtons();
 }
 function stop() {
   playing = false; if (timer) clearInterval(timer); timer = null;
   lastHL.forEach(e => e.classList.remove('now'));
   document.querySelectorAll('.measure.playing').forEach(e => e.classList.remove('playing'));
-  playBtn.textContent = '▶ Play';
+  playBtn.textContent = '▶ Play'; updateSecButtons();
+}
+function updateSecButtons() {
+  document.querySelectorAll('.secplay').forEach(b => {
+    const on = playing && partEl.value === b.dataset.s;
+    b.textContent = on ? '■' : '▶'; b.classList.toggle('secondary', playing && !on);
+  });
 }
 const playBtn = document.getElementById('play');
 playBtn.onclick = () => playing ? stop() : start();
 
 syncEditFields();
 render();
+readLink();
 </script>
 </body>
 </html>

@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Test end-to-end di index.html con Playwright (Chromium).
+
+Uso:  python3 build.py && python3 tests/test_editor.py
+Prerequisiti: pip install playwright && python3 -m playwright install chromium
+
+Copre: import link Groove Scribe, modifica celle, spartito, salvataggio file
+(backup), link #g= (v2 e retro-compatibilità v1), play delle parti.
+"""
+import base64, functools, http.server, json, socketserver, sys, threading, zlib
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+INDEX = ROOT / 'index.html'
+TMP = ROOT / 'tests' / '_out'; TMP.mkdir(exist_ok=True)
+
+# I 4 link Groove Scribe di Seven Nation Army mandati dall'insegnante (con testo WhatsApp in mezzo)
+LINKS = """[10/12, 14:00] Amedeo: https://www.mikeslessons.com/groove/?TimeSig=4/4&Div=16&Tempo=80&Measures=1&H=|----------------|&S=|----------------|&K=|o---o---o---o---|&T1=|----------------|&T4=|o---o---o---o---|
+[10/12, 14:00] Amedeo: Primo pattern
+https://www.mikeslessons.com/groove/?TimeSig=4/4&Div=16&Tempo=80&Measures=1&H=|----------------|&S=|----O-------O---|&K=|o---o---o---o---|&T1=|----------------|&T4=|o---o---o---o---|
+https://www.mikeslessons.com/groove/?TimeSig=4/4&Div=16&Tempo=80&Measures=2&H=|c---------------|c---------------|&S=|----------------|----------------|&K=|o---o---o---o---|o---o---o---o---|&T1=|----------------|----------------|&T4=|----o---o---o---|----o---o---o---|
+https://www.mikeslessons.com/groove/?TimeSig=4/4&Div=48&Tempo=80&Measures=4&H=|c-----------c-----------c-----------c-----------|c-----------c-----------c-----------c-----------|c-----------c-----------c-------c-------c-------|c-----------c-----------c-----------c-----------|&S=|------------O-----------------------O-----------|------------O-----------------------O-----------|------------O---------------------------O-------|------------O-----------------------O-----------|&K=|o-----------o-----------o-----------o-----------|o-----------o-----------o-----------o-----------|o-----------o-----------o-------o---------------|o-----------o-----------o-----------o-----------|"""
+
+# confronto dati indipendente dall'ordine delle chiavi
+CAN = 'JSON.stringify(DATA.sections.map(s=>[s.name,s.measures.map(m=>[m.res,...INST.map(k=>m[k])])]))'
+r16 = lambda s: ''.join(c + '--' for c in s)
+E = '-' * 48
+fails = []
+def check(cond, msg):
+    print(('  OK  ' if cond else '  FAIL ') + msg)
+    if not cond: fails.append(msg)
+
+def serve():
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+    h = functools.partial(Quiet, directory=str(ROOT))
+    srv = socketserver.TCPServer(('127.0.0.1', 0), h)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f'http://127.0.0.1:{srv.server_address[1]}/index.html'
+
+def main():
+    assert INDEX.exists(), 'esegui prima: python3 build.py'
+    srv, base = serve()
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        ctx = b.new_context(viewport={'width': 412, 'height': 900}, accept_downloads=True)
+        ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
+        errs = []
+        def page(url):
+            pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+            pg.on('dialog', lambda d: d.accept()); pg.goto(url); pg.wait_for_timeout(400); return pg
+
+        print('1. Editor vuoto + import link')
+        pg = page(base)
+        check(pg.locator('#editPanel').is_visible(), 'senza #g= si apre in modifica')
+        pg.fill('#titleIn', 'Seven Nation Army')
+        pg.fill('#importTxt', LINKS); pg.click('#importBtn')
+        for i, n in enumerate(['Primo pattern', 'Secondo pattern', 'Bridge', 'Ritornello']):
+            pg.fill(f'[data-secname="{i}"]', n); pg.dispatch_event(f'[data-secname="{i}"]', 'change')
+        d = pg.evaluate('DATA'); ms = [m for s in d['sections'] for m in s['measures']]
+        check([len(s['measures']) for s in d['sections']] == [1, 1, 2, 4], 'parti e battute importate')
+        check([m['res'] for m in ms] == [16, 16, 16, 16, 16, 16, 12, 16], 'griglie: battuta 7 in terzine')
+        check(ms[0]['K'] == r16('o---o---o---o---') and ms[0]['T4'] == r16('o---o---o---o---'), 'primo pattern')
+        check(ms[1]['S'] == r16('----O-------O---'), 'secondo pattern: rullante accentato')
+        check(ms[2]['C'][0] == 'c' and ms[2]['H'] == E and ms[2]['T4'] == r16('----o---o---o---'), 'bridge: crash nella riga Crash')
+        check(ms[6]['C'] == 'c-----------c-----------c-------c-------c-------', 'ritornello battuta 7 (terzina)')
+        check(pg.inner_text('[data-act="mend"]').endswith('“Primo pattern”'), 'rinomina aggiorna i pulsanti')
+
+        print('2. Modifica celle')
+        cell = pg.locator('.cell[data-m="0"][data-key="H"][data-c="2"]')
+        seq = []
+        for _ in range(3): cell.click(); seq.append(pg.evaluate('DATA.sections[0].measures[0].H')[6])
+        check(seq == ['x', 'o', '-'], f'ciclo hi-hat x→o→vuoto ({seq})')
+        pg.click('#tStaff'); pg.wait_for_timeout(500)
+        check(pg.locator('#notation svg').count() == 1, 'spartito disegnato'); pg.click('#tGrid')
+
+        print('3. File di backup')
+        check(pg.locator('#saveStudent, #saveDraft, #shareStudent').count() == 0, 'vecchi pulsanti file rimossi')
+        with pg.expect_download() as dl: pg.click('#saveBackup')
+        out = TMP / 'backup.html'; dl.value.save_as(out)
+        check(dl.value.suggested_filename == 'Seven_Nation_Army_backup.html', 'nome file')
+        bk = page(out.as_uri())
+        check(bk.evaluate('DATA.mode') == 'edit' and bk.locator('#editPanel').is_visible(), 'backup si riapre in modifica')
+        check(bk.evaluate(CAN) == pg.evaluate(CAN), 'dati identici nel backup')
+
+        print('4. Link #g=')
+        pg.click('#share'); pg.wait_for_timeout(300)
+        url = pg.evaluate('navigator.clipboard.readText()')
+        check('#g=z' in url and len(url) < 600, f'Condividi crea link compresso ({len(url)} caratteri)')
+        lk = page(url)
+        check(lk.evaluate('DATA.mode') == 'player' and lk.evaluate(CAN) == pg.evaluate(CAN), 'link riaperto identico')
+        lk.locator('.secplay').nth(3).click(); lk.wait_for_timeout(1000)
+        check(lk.eval_on_selector_all('.measure.playing', 'e=>e.map(x=>x.id)') == ['m4'], '▶ ritornello parte dalla battuta 5')
+        lk.locator('.secplay').nth(3).click()
+        bad = page(url[:-40])
+        check(bad.locator('.msg.err').count() > 0, 'link tagliato: messaggio di errore')
+        # retro-compatibilità: link v1 (riga unica piatti H con c/r)
+        old = {'v': 1, 't': 'Vecchio', 'b': 80, 's': [['Misto', [[16, r16('x-x-r-r-c-x-o---'), E, r16('----O-------O---'), E, r16('o-------o-------')]]]]}
+        c = zlib.compressobj(9, zlib.DEFLATED, -15); z = c.compress(json.dumps(old).encode()) + c.flush()
+        v1 = page(base + '#g=z' + base64.urlsafe_b64encode(z).decode().rstrip('='))
+        m = v1.evaluate('DATA.sections[0].measures[0]')
+        check(m['H'][::3] == 'x-x-------x-o---' and m['C'][::3] == '--------c-------' and m['R'][::3] == '----r-r---------', 'link v1: piatti separati in Hi-hat/Crash/Ride')
+
+        check(not errs, f'nessun errore JavaScript {errs}')
+        b.close()
+    srv.shutdown()
+    print('\n' + ('TUTTO OK' if not fails else f'{len(fails)} TEST FALLITI'))
+    sys.exit(1 if fails else 0)
+
+if __name__ == '__main__':
+    main()
