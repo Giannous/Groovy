@@ -33,15 +33,18 @@
   .sechead h2 { font-size:15px; margin:0; }
   .secplay { min-width:40px; padding:6px 12px; }
   .sechead input { font-weight:650; width:180px; }
-  .measure { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px 12px; margin-bottom:10px; overflow-x:auto; }
+  .measure { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 10px 12px; margin-bottom:10px; }
   .measure.playing { border-color:var(--accent); box-shadow:0 0 0 2px rgba(47,125,225,.18); }
   .mhead { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; font-size:12px; color:var(--mute); margin-bottom:6px; }
   .mhead select { font-size:12px; padding:3px 4px; }
-  .row { display:grid; align-items:center; }
+  .row { display:grid; align-items:center; column-gap:6px; }
   .lab { font-size:13px; }
-  .beat { display:grid; justify-items:center; padding:3px 0; border-bottom:1px solid var(--line); }
-  .cell { width:20px; height:20px; border-radius:50%; border:1.5px solid #b9b9c0; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; line-height:1; user-select:none; }
-  .edit .cell { width:24px; height:24px; cursor:pointer; }
+  .narrow .row { column-gap:4px; }
+  .narrow .lab { font-size:11px; line-height:1.15; }
+  .line + .line { margin-top:8px; }
+  .beat { display:grid; justify-items:center; align-items:center; padding:3px 0; border-bottom:1px solid var(--line); }
+  .cell { width:min(20px, calc(100% - 2px)); aspect-ratio:1; border-radius:50%; border:1.5px solid #b9b9c0; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; line-height:1; user-select:none; }
+  .edit .cell { width:min(24px, calc(100% - 2px)); cursor:pointer; }
   .cell.on { background:var(--hit); border-color:var(--hit); color:#fff; }
   .cell.ghost { background:#a9a9b0; border-color:#a9a9b0; transform:scale(.75); }
   .cell.cy { border:0; color:#c4c4ca; font-size:14px; }
@@ -53,6 +56,7 @@
   .msg { font-size:13px; margin-top:8px; }
   .msg.err { color:var(--danger); }
   .addsec { margin:6px 0 18px; }
+  @media (max-width:500px) { main { padding:10px 8px; } }
 </style>
 </head>
 <body>
@@ -142,9 +146,15 @@ function paint(el, k, v) {
 }
 
 // ---------- griglia ----------
-const grid = document.getElementById('grid');
+const grid = document.getElementById('grid'), mainEl = document.querySelector('main');
+let layoutW = 0;
+function contentWidth() { const cs = getComputedStyle(mainEl); return mainEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }
 function render() {
   flatten();
+  // la griglia deve stare nella larghezza dello schermo: se i cerchi verrebbero troppo piccoli la battuta va a capo
+  layoutW = contentWidth();
+  const narrow = layoutW < 560, lw = narrow ? 50 : 66, avail = layoutW - 22 - lw - 4 * (narrow ? 4 : 6), minCol = editMode ? 25 : 16;
+  document.body.classList.toggle('narrow', narrow);
   document.body.classList.toggle('edit', editMode);
   document.querySelectorAll('.editonly').forEach(e => e.classList.toggle('hidden', !editMode));
   document.getElementById('modeBtn').textContent = editMode ? '✓ Fine modifica' : '✏️ Modifica';
@@ -175,26 +185,29 @@ function render() {
           <button class="danger sm" data-act="mdel" data-s="${si}" data-k="${k}">🗑</button>`;
       } else if (m.res === 12 || m.res === 24) head += '<span>· terzine</span>';
       box.innerHTML = `<div class="mhead">${head}</div>`;
-      const cw = editMode ? 28 : 22, lw = 66;
+      const bpl = [4, 2, 1].find(n => avail / (per * n) >= minCol) || 1;   // quarti per riga
       cells[mi] = Array.from({ length: m.res }, () => []);
-      usedRows.forEach(([key, label]) => {
-        const row = document.createElement('div'); row.className = 'row';
-        row.style.gridTemplateColumns = `${lw}px repeat(4, 1fr)`;
-        row.style.minWidth = (lw + m.res * cw) + 'px';
-        row.innerHTML = `<div class="lab">${label}</div>`;
-        for (let b = 0; b < 4; b++) {
-          const beat = document.createElement('div'); beat.className = 'beat';
-          beat.style.gridTemplateColumns = `repeat(${per},1fr)`;
-          for (let s = 0; s < per; s++) {
-            const c = b * per + s, p = c * (48 / m.res), el = document.createElement('div');
-            paint(el, key, m[key][p]);
-            if (editMode) { el.dataset.m = mi; el.dataset.key = key; el.dataset.c = c; }
-            beat.appendChild(el); cells[mi][c].push(el);
+      for (let g = 0; g < 4; g += bpl) {
+        const line = document.createElement('div'); line.className = 'line';
+        usedRows.forEach(([key, label]) => {
+          const row = document.createElement('div'); row.className = 'row';
+          row.style.gridTemplateColumns = `${lw}px repeat(${bpl}, minmax(0,1fr))`;
+          row.innerHTML = `<div class="lab">${label}</div>`;
+          for (let b = g; b < g + bpl; b++) {
+            const beat = document.createElement('div'); beat.className = 'beat';
+            beat.style.gridTemplateColumns = `repeat(${per},minmax(0,1fr))`;
+            for (let s = 0; s < per; s++) {
+              const c = b * per + s, p = c * (48 / m.res), el = document.createElement('div');
+              paint(el, key, m[key][p]);
+              if (editMode) { el.dataset.m = mi; el.dataset.key = key; el.dataset.c = c; }
+              beat.appendChild(el); cells[mi][c].push(el);
+            }
+            row.appendChild(beat);
           }
-          row.appendChild(beat);
-        }
-        box.appendChild(row);
-      });
+          line.appendChild(row);
+        });
+        box.appendChild(line);
+      }
       grid.appendChild(box); mi++;
     });
     if (editMode) {
@@ -214,6 +227,9 @@ function render() {
   if (!document.getElementById('staffWrap').classList.contains('hidden')) drawStaff();
 }
 
+let rsT;
+window.addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { if (Math.abs(contentWidth() - layoutW) > 1) render(); }, 150); });
+
 // ---------- modifiche ----------
 grid.addEventListener('click', e => {
   const cell = e.target.closest('.cell');
@@ -229,9 +245,9 @@ grid.addEventListener('click', e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const si = +b.dataset.s, k = +b.dataset.k, S = DATA.sections, act = b.dataset.act;
   if (act === 'secplay') {
-    const same = playing && partEl.value === String(si);
+    const same = playing && playPart === String(si);
     if (playing) stop();
-    if (!same) { partEl.value = String(si); start(); }
+    if (!same) start(String(si));
     return;
   }
   if (act === 'mdup') S[si].measures.splice(k + 1, 0, JSON.parse(JSON.stringify(S[si].measures[k])));
@@ -469,12 +485,13 @@ function fillParts() {
   partEl.innerHTML = '<option value="all">Tutto</option>' + DATA.sections.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('');
   partEl.value = (cur && cur !== 'all' && +cur < DATA.sections.length) ? cur : 'all';
 }
+let playPart = 'all';   // cosa sta suonando: 'all' o indice della parte
 function range() {
-  if (partEl.value === 'all') return [0, MEAS.length];
-  const si = +partEl.value, a = MEAS.findIndex(x => x.sec === si);
+  if (playPart === 'all' || +playPart >= DATA.sections.length) return [0, MEAS.length];
+  const si = +playPart, a = MEAS.findIndex(x => x.sec === si);
   return [a, a + DATA.sections[si].measures.length];
 }
-partEl.onchange = () => { if (playing) { stop(); start(); } else if (partEl.value !== 'all') document.getElementById('sec' + partEl.value).scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+partEl.onchange = () => { if (playing) { stop(); start(partEl.value); } else if (partEl.value !== 'all') document.getElementById('sec' + partEl.value).scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 
 // ---------- audio ----------
 let ctx = null, noiseBuf = null, drumBus = null;
@@ -545,7 +562,8 @@ function highlight(mIdx, c) {
   if (!box.classList.contains('playing')) { box.classList.add('playing'); if (!grid.classList.contains('hidden') && !editMode) box.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   lastHL = cells[mIdx][c] || []; lastHL.forEach(e => e.classList.add('now'));
 }
-function start() {
+function start(part) {
+  playPart = part || 'all';
   try { initAudio(); ctx.resume(); } catch (e) { return; }
   const [a, b] = range(); startStep = a * 48; endStep = b * 48;
   playing = true; step = startStep; nextTime = ctx.currentTime + 0.1;
@@ -560,12 +578,12 @@ function stop() {
 }
 function updateSecButtons() {
   document.querySelectorAll('.secplay').forEach(b => {
-    const on = playing && partEl.value === b.dataset.s;
+    const on = playing && playPart === b.dataset.s;
     b.textContent = on ? '■' : '▶'; b.classList.toggle('secondary', playing && !on);
   });
 }
 const playBtn = document.getElementById('play');
-playBtn.onclick = () => playing ? stop() : start();
+playBtn.onclick = () => playing ? stop() : start(partEl.value);
 
 syncEditFields();
 render();

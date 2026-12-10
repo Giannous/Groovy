@@ -86,10 +86,18 @@ Accento = annotazione `"^>"` sopra (non `!>!`, che abcjs disegnava sulla riga de
 `beatABC()` sceglie la suddivisione più semplice per ogni quarto; `measureABC()` riconosce le terzine di semiminime su due tempi.
 Il nome della parte compare sopra la prima battuta.
 
+## Griglia sul telefono
+
+La griglia non deve mai scorrere in orizzontale (mentre suona non si può scorrere col dito).
+`render()` misura la larghezza (`contentWidth()`) e per ogni battuta sceglie quanti quarti mettere per riga (4, 2 o 1, `.line`)
+in modo che ogni colonna sia almeno 16px in ascolto e 25px in modifica; i cerchi si restringono (`width:min(20px,…)`).
+Su schermi stretti (< 560px) etichette più piccole (classe `narrow`). Al cambio di larghezza (rotazione) si ridisegna.
+
 ## Audio
 
 Web Audio, suoni **sintetizzati** (oscillatori + rumore filtrato, oggetto `SND`), nessun campione audio.
 Scheduler a 48 step per battuta (`stepDur = 60/bpm/12`), look-ahead 120 ms. Play generale, menu "Suona" (tutto o una parte) e tasto ▶ per ogni parte (`secplay`), loop opzionale, volume batteria.
+`playPart` = cosa sta suonando. Il ▶ di una parte **non** cambia il menu "Suona": il Play in alto suona sempre quello che c'è nel menu (di base Tutto, dall'inizio).
 
 ## Decisioni già prese con l'utente
 

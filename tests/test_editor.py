@@ -26,6 +26,8 @@ https://www.mikeslessons.com/groove/?TimeSig=4/4&Div=48&Tempo=80&Measures=4&H=|c
 CAN = 'JSON.stringify(DATA.sections.map(s=>[s.name,s.measures.map(m=>[m.res,...INST.map(k=>m[k])])]))'
 r16 = lambda s: ''.join(c + '--' for c in s)
 E = '-' * 48
+FITS = '''[...document.querySelectorAll('.measure')].every(b => b.scrollWidth <= b.clientWidth + 1)
+  && document.documentElement.scrollWidth <= innerWidth'''
 fails = []
 def check(cond, msg):
     print(('  OK  ' if cond else '  FAIL ') + msg)
@@ -93,6 +95,20 @@ def main():
         lk.locator('.secplay').nth(3).click(); lk.wait_for_timeout(1000)
         check(lk.eval_on_selector_all('.measure.playing', 'e=>e.map(x=>x.id)') == ['m4'], '▶ ritornello parte dalla battuta 5')
         lk.locator('.secplay').nth(3).click()
+        lk.click('#play'); lk.wait_for_timeout(500)
+        check(lk.eval_on_selector_all('.measure.playing', 'e=>e.map(x=>x.id)') == ['m0'], 'Play in alto dopo ▶ parte: suona tutto dall\'inizio')
+        lk.click('#play')
+
+        print('5. Griglia senza scorrimento orizzontale')
+        pg.evaluate("DATA.sections[0].measures.push(Object.assign(emptyMeasure(24), {S: 'o-'.repeat(24)}), Object.assign(emptyMeasure(48), {H: 'x'.repeat(48)})); render()")
+        lk2 = page(pg.evaluate('makeLink()'))
+        for w in (412, 360):
+            for name, pp in (('modifica', pg), ('ascolto', lk2)):
+                pp.set_viewport_size({'width': w, 'height': 800}); pp.wait_for_timeout(400)
+                check(pp.evaluate(FITS), f'{w}px {name}: tutte le battute stanno nello schermo')
+        check(pg.locator('#m0 .line').count() == 2 and lk2.locator('#m0 .line').count() == 1, '360px: 16esimi su 2 righe in modifica, 1 in ascolto')
+        pg.set_viewport_size({'width': 1000, 'height': 800}); pg.wait_for_timeout(400)
+        check(pg.locator('#m0 .line').count() == 1, 'schermo largo: battuta su una riga')
         bad = page(url[:-40])
         check(bad.locator('.msg.err').count() > 0, 'link tagliato: messaggio di errore')
         # retro-compatibilità: link v1 (riga unica piatti H con c/r)
