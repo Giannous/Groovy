@@ -98,7 +98,7 @@ Scheduler a 48 step per battuta (`stepDur = 60/bpm/12`), look-ahead 120 ms. Play
 - Hosting: **GitHub Pages**, repo pubblico, `index.html` nella root, deploy da branch `main`. Cambiare nome utente/repo rompe i link già inviati.
 - Web app, non app nativa da store.
 - Pulsanti di condivisione: solo "Condividi" (link) e "Salva file di backup". Tolti "Salva per studenti", "Condividi file" e "Salva bozza modificabile".
-- Commit: messaggi brevissimi, senza nomi di persone né riferimenti a IA/assistenti.
+- Commit: direttamente su `main`, messaggi in inglese e brevissimi, senza nomi di persone né riferimenti a IA/assistenti.
 
 ## Idee possibili (non richieste finora)
 
