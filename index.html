@@ -43,7 +43,8 @@
   .lab { font-size:13px; }
   .narrow .row { column-gap:4px; }
   .narrow .lab { font-size:11px; line-height:1.15; }
-  .line + .line { margin-top:8px; }
+  .line + .line { margin-top:10px; padding-top:8px; border-top:2px dashed #c9ccd4; }
+  .bnum { font-size:11px; font-weight:700; color:var(--accent); padding-left:2px; }
   .beat { display:grid; justify-items:center; align-items:center; padding:3px 0; border-bottom:1px solid var(--line); }
   .cell { width:min(20px, calc(100% - 2px)); aspect-ratio:1; border-radius:50%; border:1.5px solid #b9b9c0; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; line-height:1; user-select:none; }
   .edit .cell { width:min(24px, calc(100% - 2px)); cursor:pointer; }
@@ -191,6 +192,12 @@ function render() {
       cells[mi] = Array.from({ length: m.res }, () => []);
       for (let g = 0; g < 4; g += bpl) {
         const line = document.createElement('div'); line.className = 'line';
+        if (bpl < 4) {   // battuta a capo: numeri dei quarti sopra ogni pezzo
+          const nums = document.createElement('div'); nums.className = 'row';
+          nums.style.gridTemplateColumns = `${lw}px repeat(${bpl}, minmax(0,1fr))`;
+          nums.innerHTML = '<div></div>' + Array.from({ length: bpl }, (_, i) => `<div class="bnum">${g + i + 1}</div>`).join('');
+          line.appendChild(nums);
+        }
         usedRows.forEach(([key, label]) => {
           const row = document.createElement('div'); row.className = 'row';
           row.style.gridTemplateColumns = `${lw}px repeat(${bpl}, minmax(0,1fr))`;

@@ -91,7 +91,7 @@ Il nome della parte compare sopra la prima battuta.
 La griglia non deve mai scorrere in orizzontale (mentre suona non si può scorrere col dito).
 `render()` misura la larghezza (`contentWidth()`) e per ogni battuta sceglie quanti quarti mettere per riga (4, 2 o 1, `.line`)
 in modo che ogni colonna sia almeno 16px in ascolto e 25px in modifica; i cerchi si restringono (`width:min(20px,…)`).
-Su schermi stretti (< 560px) etichette più piccole (classe `narrow`). Al cambio di larghezza (rotazione) si ridisegna.
+Quando va a capo: linea tratteggiata tra i pezzi e numero del quarto (`.bnum`) sopra ogni quarto. Su schermi stretti (< 560px) etichette più piccole (classe `narrow`). Al cambio di larghezza (rotazione) si ridisegna.
 
 ## Audio
 
