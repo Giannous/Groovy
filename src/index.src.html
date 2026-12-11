@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Groove</title>
 <script id="groove-data" type="application/json">{"title":"Nuovo groove","tempo":80,"mode":"edit","sections":[{"name":"Parte 1","measures":[{"res":16,"H":"------------------------------------------------","T1":"------------------------------------------------","S":"------------------------------------------------","T4":"------------------------------------------------","K":"------------------------------------------------"}]}]}</script>
-<!--ABCJS-->
 <style>
   :root { --ink:#1d1d1f; --mute:#8a8a90; --line:#e4e4e8; --accent:#2f7de1; --hit:#111; --bg:#fafafa; --danger:#c8372d; }
   * { box-sizing:border-box; }
@@ -51,7 +50,6 @@
   .cell.cy { border:0; color:#c4c4ca; font-size:14px; }
   .cell.cy.on { background:none; color:var(--hit); font-size:16px; }
   .cell.now { outline:2px solid var(--accent); outline-offset:2px; }
-  #notation svg { max-width:100%; height:auto; }
   .note { font-size:12px; color:var(--mute); margin:10px 0 0; line-height:1.5; }
   .hidden { display:none !important; }
   .msg { font-size:13px; margin-top:8px; }
@@ -68,7 +66,6 @@
   <div class="ctrl"><label for="bpm">BPM</label><input id="bpm" type="range" min="40" max="220"><span id="bpmv"></span></div>
   <div class="ctrl"><label><input id="loop" type="checkbox" checked> Ripeti</label></div>
   <div class="ctrl"><label>Batteria</label><input id="dvol" type="range" min="0" max="100" value="80"></div>
-  <div class="ctrl"><button class="secondary sm sel" id="tGrid">Griglia</button><button class="secondary sm" id="tStaff">Spartito</button></div>
 </header>
 <main>
   <!-- ======== pannello editor ======== -->
@@ -90,14 +87,13 @@
     </div>
     <div id="linkMsg" class="msg"></div>
     <div id="saveMsg" class="msg"></div>
-    <p class="note"><b>Condividi</b> crea un link che contiene tutto lo spartito: lo studente lo apre e trova griglia, spartito e play. Funziona quando questa pagina è online (per esempio su GitHub Pages).<br>Tocca i cerchi per mettere o togliere i colpi. Toccando più volte cambi tipo di colpo:
+    <p class="note"><b>Condividi</b> crea un link che contiene tutto lo spartito: lo studente lo apre e trova griglia e play. Funziona quando questa pagina è online (per esempio su GitHub Pages).<br>Tocca i cerchi per mettere o togliere i colpi. Toccando più volte cambi tipo di colpo:
       <b>Hi-hat</b> × chiuso → ø aperto · <b>Crash</b> ✱ · <b>Ride</b> R · <b>Rullante</b> normale → › accentato → ghost (piccolo) → × cross-stick.<br>
       “Salva file di backup” scarica una copia del lavoro che si riapre in modifica.</p>
   </section>
 
 
   <div id="grid"></div>
-  <div id="staffWrap" class="card hidden"><div id="notation"></div></div>
   <p class="note">Simboli neri = si suona, grigi = vuoto · ø hi-hat aperto · › rullante accentato · cerchio piccolo grigio = ghost · cerchio vuoto = niente.<br>Il suono della batteria è sintetizzato nel browser.</p>
   <div style="margin:20px 0 40px"><button class="secondary sm" id="modeBtn"></button></div>
 </main>
@@ -230,8 +226,6 @@ function render() {
   }
   fillParts();
   updateSecButtons();
-  staffDrawn = false;
-  if (!document.getElementById('staffWrap').classList.contains('hidden')) drawStaff();
 }
 
 let rsT;
@@ -245,7 +239,6 @@ grid.addEventListener('click', e => {
     const cyc = CYC[key], v = m[key][p], nv = cyc[(cyc.indexOf(v) + 1) % cyc.length] || '-';
     m[key] = m[key].slice(0, p) + nv + m[key].slice(p + 1);
     paint(cell, key, nv); cell.dataset.m = cell.dataset.m;
-    staffDrawn = false;
     if (nv !== '-') previewHit(key, nv);
     return;
   }
@@ -284,8 +277,8 @@ grid.addEventListener('change', e => {
     m.res = nr; render();
   }
 });
-document.getElementById('titleIn').oninput = e => { DATA.title = e.target.value || 'Groove'; document.getElementById('titleH').textContent = DATA.title; staffDrawn = false; };
-document.getElementById('tempoIn').onchange = e => { const v = Math.min(220, Math.max(40, +e.target.value || 80)); DATA.tempo = v; e.target.value = v; bpmEl.value = v; bpmV.textContent = v; staffDrawn = false; };
+document.getElementById('titleIn').oninput = e => { DATA.title = e.target.value || 'Groove'; document.getElementById('titleH').textContent = DATA.title; };
+document.getElementById('tempoIn').onchange = e => { const v = Math.min(220, Math.max(40, +e.target.value || 80)); DATA.tempo = v; e.target.value = v; bpmEl.value = v; bpmV.textContent = v; };
 document.getElementById('modeBtn').onclick = () => { editMode = !editMode; syncEditFields(); render(); window.scrollTo(0, 0); };
 function syncEditFields() { document.getElementById('titleIn').value = DATA.title; document.getElementById('tempoIn').value = DATA.tempo; }
 
@@ -416,75 +409,6 @@ function download(mode, suffix) {
 }
 document.getElementById('saveBackup').onclick = () => download('edit', '_backup');
 
-// ---------- spartito (abcjs) ----------
-function beatABC(ev) {
-  const n0 = ev.length;
-  if (ev.every(e => !e)) return 'z4';
-  const fits = n => n0 % n === 0 && ev.every((e, i) => !e || i % (n0 / n) === 0);
-  const sub = n => Array.from({ length: n }, (_, i) => ev[i * (n0 / n)]);
-  for (const n of [1, 2, 4]) if (fits(n)) {
-    const s = sub(n), u = 4 / n; let out = '', i = 0;
-    while (i < n) { let j = i + 1; while (j < n && !s[j]) j++; const len = (j - i) * u; out += (s[i] || 'z') + (len === 1 ? '' : len); i = j; }
-    return out;
-  }
-  if (fits(3)) return '(3' + sub(3).map(e => (e || 'z') + '2').join('');
-  if (fits(6)) return '(6:4:6' + sub(6).map(e => (e || 'z')).join('');
-  return '(12:8:12' + sub(12).map(e => (e || 'z') + '/').join('');
-}
-function measureABC(m, F) {
-  const per = m.res / 4; let out = '';
-  for (let b = 0; b < 4; b++) {
-    if (b % 2 === 0 && (2 * per) % 3 === 0) {          // terzina di semiminime su due tempi
-      const L = 2 * per, ev = Array.from({ length: L }, (_, i) => F(b * per + i)), t = L / 3;
-      const onlyThirds = ev.every((e, i) => !e || i % t === 0);
-      if (onlyThirds && (ev[t] || ev[2 * t]) && !ev.some((e, i) => e && i === per)) {
-        out += '(3' + [0, t, 2 * t].map(i => (ev[i] || 'z') + '4').join('') + ' '; b++; continue;
-      }
-    }
-    out += beatABC(Array.from({ length: per }, (_, i) => F(b * per + i))) + ' ';
-  }
-  return out;
-}
-function buildABC() {
-  const up = [], dn = [];
-  MEAS.forEach(({ m, sec, idx }, i) => {
-    const u = 48 / m.res;
-    const U = c => { const p = c * u, n = [], ann = [];
-      const s = m.S[p], h = m.H[p];
-      if (m.C[p] !== '-') n.push('!style=x!a'); if (m.R[p] !== '-') n.push('!style=x!f');
-      if (s !== '-') { n.push(s === 'x' ? '!style=x!c' : 'c'); if (s === 'O') ann.push('"^>"'); if (s === 'g') ann.push('"^(g)"'); }
-      if (m.T1[p] !== '-') n.push('e');
-      if (h === 'x') n.push('!style=x!g'); else if (h === 'o') { n.push('!style=x!g'); ann.push('"^o"'); }
-      return n.length ? ann.join('') + (n.length > 1 ? '[' + n.join('') + ']' : n[0]) : ''; };
-    const D = c => { const p = c * u, n = [];
-      if (m.K[p] !== '-') n.push('F'); if (m.T4[p] !== '-') n.push('A');
-      return n.length ? (n.length > 1 ? '[' + n.join('') + ']' : n[0]) : ''; };
-    const label = idx === 0 ? `"^${DATA.sections[sec].name.replace(/"/g, "'")}"` : '';
-    const bar = i === MEAS.length - 1 ? '|]' : '|';
-    up.push(label + measureABC(m, U) + bar); dn.push(measureABC(m, D) + bar);
-  });
-  let body = '';
-  for (let i = 0; i < MEAS.length; i += 4) body += `[V:1] ${up.slice(i, i + 4).join(' ')}\n[V:2] ${dn.slice(i, i + 4).join(' ')}\n`;
-  return `X:1\nT:${DATA.title.replace(/\n/g, ' ')}\nM:4/4\nL:1/16\nQ:1/4=${DATA.tempo}\n%%score (1 2)\nV:1 stem=up\nV:2 stem=down\nK:C clef=perc\n${body}`;
-}
-let staffDrawn = false;
-function drawStaff() {
-  if (staffDrawn) return;
-  const el = document.getElementById('notation');
-  if (!window.ABCJS) { el.textContent = 'Spartito non disponibile (libreria non caricata). La griglia funziona comunque.'; return; }
-  el.innerHTML = '';
-  ABCJS.renderAbc('notation', buildABC(), { responsive: 'resize', staffwidth: 900 });
-  staffDrawn = true;
-}
-const tGrid = document.getElementById('tGrid'), tStaff = document.getElementById('tStaff');
-function show(w) {
-  grid.classList.toggle('hidden', w !== 'grid');
-  document.getElementById('staffWrap').classList.toggle('hidden', w !== 'staff');
-  tGrid.classList.toggle('sel', w === 'grid'); tStaff.classList.toggle('sel', w === 'staff');
-  if (w === 'staff') drawStaff();
-}
-tGrid.onclick = () => show('grid'); tStaff.onclick = () => show('staff');
-
 // ---------- scelta parte ----------
 const partEl = document.getElementById('part');
 function fillParts() {
@@ -566,7 +490,7 @@ function highlight(mIdx, c) {
   lastHL.forEach(e => e.classList.remove('now'));
   document.querySelectorAll('.measure.playing').forEach(e => { if (e.id !== 'm' + mIdx) e.classList.remove('playing'); });
   const box = document.getElementById('m' + mIdx); if (!box || !cells[mIdx]) return;
-  if (!box.classList.contains('playing')) { box.classList.add('playing'); if (!grid.classList.contains('hidden') && !editMode) box.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  if (!box.classList.contains('playing')) { box.classList.add('playing'); if (!editMode) box.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   lastHL = cells[mIdx][c] || []; lastHL.forEach(e => e.classList.add('now'));
 }
 function start(part) {

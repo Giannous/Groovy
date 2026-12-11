@@ -9,8 +9,8 @@ Interfaccia e testi **in italiano**.
 
 ```
 src/index.src.html     ← SORGENTE: si modifica solo questo (HTML + CSS + JS in un file)
-vendor/abcjs-basic-min.js  ← abcjs 6.7.2 (rendering spartito), licenza MIT in vendor/
-build.py               ← crea index.html inlinando abcjs al posto di <!--ABCJS-->
+vendor/abcjs-basic-min.js  ← abcjs 6.7.2 (per lo spartito, ora non usato), licenza MIT in vendor/
+build.py               ← crea index.html (inlinea abcjs solo se c'è <!--ABCJS-->)
 index.html             ← GENERATO, è il file pubblicato su GitHub Pages. Non modificarlo a mano.
 tests/test_editor.py   ← test end-to-end Playwright (Chromium)
 ```
@@ -25,7 +25,7 @@ niente build step JS / framework). Serve perché: (1) funziona offline aperto co
 ## Due modalità, un solo file
 
 - **Modifica** (`DATA.mode = 'edit'`): pannello editor, celle cliccabili, gestione parti/battute, import, salvataggio, link.
-- **Ascolto/studente** (`'player'`): solo griglia, spartito, play. In fondo c'è sempre il tasto "✏️ Modifica".
+- **Ascolto/studente** (`'player'`): solo griglia e play. In fondo c'è sempre il tasto "✏️ Modifica".
 
 All'avvio:
 1. legge i dati da `<script id="groove-data" type="application/json">` nell'`<head>`;
@@ -78,13 +78,13 @@ Mappatura: H `c`→Crash, `r/b`→Ride, `x/X/+`→hi-hat, `o`→hi-hat aperto; T
 Con `Div=48` la griglia di ogni battuta è scelta da `autoRes()` (16 se possibile, poi 12, 24, 48).
 Nota: Groove Scribe carica al massimo 10 battute per link (`constant_MAX_MEASURES`), qui il limite è 32 per link importato.
 
-## Spartito
+## Spartito (tolto per ora)
 
-Generato come notazione **ABC** (`buildABC()`) e disegnato con abcjs. Due voci: V1 gambi su (piatti, rullante, tom 1), V2 gambi giù (cassa F, tom basso A).
-Altezze: crash `a`, hi-hat `g`, ride `f` (teste a x con `!style=x!`), tom 1 `e`, rullante `c`, cassa `F`, tom basso `A`.
-Accento = annotazione `"^>"` sopra (non `!>!`, che abcjs disegnava sulla riga della cassa); hi-hat aperto `"^o"`.
-`beatABC()` sceglie la suddivisione più semplice per ogni quarto; `measureABC()` riconosce le terzine di semiminime su due tempi.
-Il nome della parte compare sopra la prima battuta.
+Su richiesta lo spartito (vista "Spartito", notazione ABC disegnata con abcjs) è stato **tolto**: c'è solo la griglia.
+Il codice (`buildABC()`, `beatABC()`, `measureABC()`, `drawStaff()`) è nella cronologia git fino al commit `2ac7ff8`.
+Per rimetterlo: ripristinare quel codice e il segnaposto `<!--ABCJS-->` nell'`<head>`; `build.py` inlinea di nuovo `vendor/abcjs-basic-min.js`.
+Note di allora: voci V1 gambi su (piatti, rullante, tom 1) e V2 gambi giù (cassa `F`, tom basso `A`); crash `a`, hi-hat `g`, ride `f` con `!style=x!`,
+tom 1 `e`, rullante `c`; accento = annotazione `"^>"` (non `!>!`), hi-hat aperto `"^o"`.
 
 ## Griglia sul telefono
 
@@ -111,7 +111,7 @@ Scheduler a 48 step per battuta (`stepDur = 60/bpm/12`), look-ahead 120 ms. Play
 ## Idee possibili (non richieste finora)
 
 Metronomo/count-in, sticking (R/L), tempi diversi dal 4/4, ripetizioni/ritornelli, libreria di esercizi con account
-(richiederebbe un backend, es. Supabase), campioni audio reali, stampa/PDF dello spartito.
+(richiederebbe un backend, es. Supabase), campioni audio reali, stampa/PDF, rimettere lo spartito.
 
 ## Come verificare a mano
 

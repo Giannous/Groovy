@@ -4,7 +4,7 @@
 Uso:  python3 build.py && python3 tests/test_editor.py
 Prerequisiti: pip install playwright && python3 -m playwright install chromium
 
-Copre: import link Groove Scribe, modifica celle, spartito, salvataggio file
+Copre: import link Groove Scribe, modifica celle, salvataggio file
 (backup), link #g= (v2 e retro-compatibilità v1), play delle parti.
 """
 import base64, functools, http.server, json, socketserver, sys, threading, zlib
@@ -74,8 +74,7 @@ def main():
         seq = []
         for _ in range(3): cell.click(); seq.append(pg.evaluate('DATA.sections[0].measures[0].H')[6])
         check(seq == ['x', 'o', '-'], f'ciclo hi-hat x→o→vuoto ({seq})')
-        pg.click('#tStaff'); pg.wait_for_timeout(500)
-        check(pg.locator('#notation svg').count() == 1, 'spartito disegnato'); pg.click('#tGrid')
+        check(pg.locator('#tStaff, #notation').count() == 0, 'spartito tolto')
 
         print('3. File di backup')
         check(pg.locator('#saveStudent, #saveDraft, #shareStudent').count() == 0, 'vecchi pulsanti file rimossi')
