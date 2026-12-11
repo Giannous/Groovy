@@ -2,7 +2,7 @@
 
 Web app **solo front-end** per creare spartiti di batteria e mandarli agli studenti tramite link.
 Nasce per sostituire i link di Groove Scribe (mikeslessons.com/groove) che l'insegnante di batteria
-(Amedeo) manda su WhatsApp. L'utente finale usa soprattutto **Android + Chrome**.
+(Amedeo) manda agli studenti. L'utente finale usa soprattutto **Android + Chrome**.
 Interfaccia e testi **in italiano**.
 
 ## Struttura
@@ -72,7 +72,7 @@ Conseguenza: qualsiasi codice che modifichi il DOM prima della riga `const SRC =
 
 ## Import da Groove Scribe
 
-`parseGrooveURL()`: incollando testo (anche un messaggio WhatsApp intero) prende tutti gli URL, ognuno diventa una parte "Parte N".
+`parseGrooveURL()`: incollando testo (anche un messaggio intero) prende tutti gli URL, ognuno diventa una parte "Parte N".
 Supporta `TimeSig=4/4`, `Div` divisore di 48 (8, 12, 16, 24, 48), parametri `H S K/B T1–T4 Measures Tempo` (case-insensitive).
 Mappatura: H `c`→Crash, `r/b`→Ride, `x/X/+`→hi-hat, `o`→hi-hat aperto; T1+T2→Tom 1, T3+T4→Tom basso; kick `x` (hi-hat col piede) ignorato.
 Con `Div=48` la griglia di ogni battuta è scelta da `autoRes()` (16 se possibile, poi 12, 24, 48).

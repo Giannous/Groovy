@@ -81,7 +81,7 @@
       <label>BPM <input type="number" id="tempoIn" min="40" max="220"></label>
     </div>
     <div class="srow" style="margin-top:12px; display:block">
-      <div class="mute" style="margin-bottom:4px">Importa da Groove Scribe / mikeslessons: incolla uno o più link (anche un messaggio intero di WhatsApp). Ogni link diventa una nuova parte.</div>
+      <div class="mute" style="margin-bottom:4px">Importa da Groove Scribe / mikeslessons: incolla uno o più link (anche dentro un messaggio di testo). Ogni link diventa una nuova parte.</div>
       <textarea id="importTxt" placeholder="https://www.mikeslessons.com/groove/?TimeSig=4/4&Div=16&..."></textarea>
       <div class="srow" style="margin-top:6px"><button class="secondary sm" id="importBtn">Importa link</button></div>
       <div id="importMsg" class="msg"></div>
@@ -388,7 +388,7 @@ function linkWarn() {
 }
 async function copyLink(url) {
   const msg = document.getElementById('linkMsg');
-  try { await navigator.clipboard.writeText(url); msg.className = 'msg'; msg.textContent = 'Link copiato (' + url.length + ' caratteri): incollalo su WhatsApp.'; }
+  try { await navigator.clipboard.writeText(url); msg.className = 'msg'; msg.textContent = 'Link copiato (' + url.length + ' caratteri): incollalo dove vuoi.'; }
   catch (e) { msg.className = 'msg'; msg.innerHTML = 'Copia questo link:<br><textarea readonly style="min-height:90px">' + esc(url) + '</textarea>'; msg.querySelector('textarea').select(); }
 }
 // Condividi: menu di condivisione del telefono, altrimenti copia il link

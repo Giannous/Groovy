@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 INDEX = ROOT / 'index.html'
 TMP = ROOT / 'tests' / '_out'; TMP.mkdir(exist_ok=True)
 
-# I 4 link Groove Scribe di Seven Nation Army mandati dall'insegnante (con testo WhatsApp in mezzo)
+# I 4 link Groove Scribe di Seven Nation Army mandati dall'insegnante (con testo in mezzo)
 LINKS = """[10/12, 14:00] Amedeo: https://www.mikeslessons.com/groove/?TimeSig=4/4&Div=16&Tempo=80&Measures=1&H=|----------------|&S=|----------------|&K=|o---o---o---o---|&T1=|----------------|&T4=|o---o---o---o---|
 [10/12, 14:00] Amedeo: Primo pattern
 https://www.mikeslessons.com/groove/?TimeSig=4/4&Div=16&Tempo=80&Measures=1&H=|----------------|&S=|----O-------O---|&K=|o---o---o---o---|&T1=|----------------|&T4=|o---o---o---o---|
