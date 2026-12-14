@@ -469,7 +469,7 @@ function previewHit(key, v) { try { initAudio(); ctx.resume(); playHit(key, v, c
 
 bpmEl.oninput = () => { bpmV.textContent = bpmEl.value; };
 
-let playing = false, nextTime = 0, step = 0, endStep = 0, startStep = 0, timer = null, lastHL = [];
+let playing = false, nextTime = 0, step = 0, endStep = 0, startStep = 0, timer = null, lastHL = [], lastLine = null;
 const stepDur = () => 60 / (+bpmEl.value) / 12;
 function schedule() {
   while (nextTime < ctx.currentTime + 0.12) {
@@ -490,14 +490,22 @@ function highlight(mIdx, c) {
   lastHL.forEach(e => e.classList.remove('now'));
   document.querySelectorAll('.measure.playing').forEach(e => { if (e.id !== 'm' + mIdx) e.classList.remove('playing'); });
   const box = document.getElementById('m' + mIdx); if (!box || !cells[mIdx]) return;
-  if (!box.classList.contains('playing')) { box.classList.add('playing'); if (!editMode) box.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  box.classList.add('playing');
   lastHL = cells[mIdx][c] || []; lastHL.forEach(e => e.classList.add('now'));
+  const line = lastHL.length ? lastHL[0].closest('.line') : box;
+  if (line && line !== lastLine) { lastLine = line; follow(box, line); }
+}
+// la pagina segue la musica: la riga che suona va in alto, sotto la barra, così si legge quello che viene dopo
+function follow(box, line) {
+  const el = line === box.querySelector('.line') ? box : line;   // prima riga della battuta: mostra anche l'intestazione
+  const top = el.getBoundingClientRect().top + scrollY - document.querySelector('header').offsetHeight - 8;
+  if (Math.abs(top - scrollY) > 4) window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
 }
 function start(part) {
   playPart = part || 'all';
   try { initAudio(); ctx.resume(); } catch (e) { return; }
   const [a, b] = range(); startStep = a * 48; endStep = b * 48;
-  playing = true; step = startStep; nextTime = ctx.currentTime + 0.1;
+  playing = true; lastLine = null; step = startStep; nextTime = ctx.currentTime + 0.1;
   timer = setInterval(schedule, 25); schedule();
   playBtn.textContent = '■ Stop'; updateSecButtons();
 }

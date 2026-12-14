@@ -98,6 +98,17 @@ def main():
         check(lk.eval_on_selector_all('.measure.playing', 'e=>e.map(x=>x.id)') == ['m0'], 'Play in alto dopo ▶ parte: suona tutto dall\'inizio')
         lk.click('#play')
 
+        print('4b. La pagina segue le battute mentre suona')
+        VIS = '''(() => { const n = document.querySelector('.cell.now'), t = n && n.getBoundingClientRect().top;
+          return !!n && t >= document.querySelector('header').offsetHeight && t < innerHeight - 20 })()'''
+        for name, pp in (('ascolto', lk), ('modifica', pg)):
+            pp.bring_to_front(); pp.evaluate("scrollTo(0, 0); bpm.value = 160; bpm.oninput()")
+            pp.click('#play'); pp.wait_for_timeout(2500); seen = []
+            for _ in range(8): seen.append(pp.evaluate(VIS)); pp.wait_for_timeout(400)
+            last, y = pp.evaluate("[document.querySelector('.measure.playing').id, scrollY]")
+            pp.click('#play'); pp.evaluate("bpm.value = 80; bpm.oninput()")
+            check(sum(seen) >= 7 and last != 'm0' and y > 0, f'{name}: la pagina segue, il colpo che suona resta visibile ({sum(seen)}/8, {last})')
+
         print('5. Griglia senza scorrimento orizzontale')
         pg.evaluate("DATA.sections[0].measures.push(Object.assign(emptyMeasure(24), {S: 'o-'.repeat(24)}), Object.assign(emptyMeasure(48), {H: 'x'.repeat(48)})); render()")
         lk2 = page(pg.evaluate('makeLink()'))
