@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Groove</title>
+<link rel="icon" type="image/png" sizes="64x64" href="{{assets/icon.png}}">
+<link rel="icon" type="image/png" sizes="192x192" href="{{assets/icon-192.png}}">
 <script id="groove-data" type="application/json">{"title":"Nuovo groove","tempo":80,"mode":"edit","sections":[{"name":"Parte 1","measures":[{"res":16,"H":"------------------------------------------------","T1":"------------------------------------------------","S":"------------------------------------------------","T4":"------------------------------------------------","K":"------------------------------------------------"}]}]}</script>
 <style>
   :root { --ink:#1d1d1f; --mute:#8a8a90; --line:#e4e4e8; --accent:#2f7de1; --hit:#111; --bg:#fafafa; --danger:#c8372d; }
@@ -11,6 +13,7 @@
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); -webkit-tap-highlight-color:transparent; }
   header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:10px 14px; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
   h1 { font-size:17px; margin:0; font-weight:650; }
+  .logo { height:28px; width:auto; display:block; }
   .ctrl { display:flex; align-items:center; gap:8px; font-size:14px; }
   button { font:inherit; border:0; border-radius:999px; padding:9px 16px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
   #play { min-width:92px; }
@@ -62,6 +65,7 @@
 </head>
 <body>
 <header>
+  <img class="logo" src="{{assets/logo.webp}}" alt="Groovy">
   <h1 id="titleH"></h1>
   <div class="ctrl"><button id="play">▶ Play</button></div>
   <div class="ctrl"><label for="part">Suona</label><select id="part"></select></div>

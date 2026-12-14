@@ -56,6 +56,7 @@ def main():
         print('1. Editor vuoto + import link')
         pg = page(base)
         check(pg.locator('#editPanel').is_visible(), 'senza #g= si apre in modifica')
+        check(pg.evaluate("document.querySelector('.logo').naturalWidth > 0 && /^data:image\\/png/.test(document.querySelector('link[rel=icon]').href)"), 'logo e icona dentro il file')
         pg.fill('#titleIn', 'Seven Nation Army')
         pg.fill('#importTxt', LINKS); pg.click('#importBtn')
         for i, n in enumerate(['Primo pattern', 'Secondo pattern', 'Bridge', 'Ritornello']):
