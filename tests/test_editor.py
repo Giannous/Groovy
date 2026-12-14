@@ -109,6 +109,18 @@ def main():
             pp.click('#play'); pp.evaluate("bpm.value = 80; bpm.oninput()")
             check(sum(seen) >= 7 and last != 'm0' and y > 0, f'{name}: la pagina segue, il colpo che suona resta visibile ({sum(seen)}/8, {last})')
 
+        print('4c. Attesa prima di partire')
+        PL = "[...document.querySelectorAll('.measure.playing')].map(x => x.id)"
+        lk.bring_to_front(); lk.evaluate("bpm.value = 220; bpm.oninput()"); lk.select_option('#countin', '1')
+        lk.click('#play'); lk.wait_for_timeout(450)
+        check(lk.is_visible('#count') and lk.inner_text('#count') in ('3', '4') and lk.evaluate(PL) == [], f"conteggio visibile, musica non ancora partita ({lk.inner_text('#count')})")
+        lk.wait_for_timeout(1100)
+        check(lk.is_hidden('#count') and lk.evaluate(PL) == ['m0'], 'dopo 1 battuta parte dalla battuta 1')
+        lk.click('#play'); lk.select_option('#countin', '2'); lk.click('#play'); lk.wait_for_timeout(300); lk.click('#play')
+        check(lk.is_hidden('#count'), 'Stop durante il conteggio nasconde il numero')
+        check(page(lk.url).evaluate("countin.value") == '2', 'la scelta dell\'attesa viene ricordata')
+        lk.select_option('#countin', '0'); lk.evaluate("bpm.value = 80; bpm.oninput()")
+
         print('5. Griglia senza scorrimento orizzontale')
         pg.evaluate("DATA.sections[0].measures.push(Object.assign(emptyMeasure(24), {S: 'o-'.repeat(24)}), Object.assign(emptyMeasure(48), {H: 'x'.repeat(48)})); render()")
         lk2 = page(pg.evaluate('makeLink()'))

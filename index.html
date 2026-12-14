@@ -52,6 +52,8 @@
   .cell.now { outline:2px solid var(--accent); outline-offset:2px; }
   .note { font-size:12px; color:var(--mute); margin:10px 0 0; line-height:1.5; }
   .hidden { display:none !important; }
+  #count { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; pointer-events:none;
+    font-size:min(40vw, 220px); font-weight:800; color:var(--accent); background:rgba(250,250,250,.55); }
   .msg { font-size:13px; margin-top:8px; }
   .msg.err { color:var(--danger); }
   .addsec { margin:6px 0 18px; }
@@ -65,6 +67,7 @@
   <div class="ctrl"><label for="part">Suona</label><select id="part"></select></div>
   <div class="ctrl"><label for="bpm">BPM</label><input id="bpm" type="range" min="40" max="220"><span id="bpmv"></span></div>
   <div class="ctrl"><label><input id="loop" type="checkbox" checked> Ripeti</label></div>
+  <div class="ctrl"><label for="countin">Attesa</label><select id="countin"><option value="0">No</option><option value="1">1 battuta</option><option value="2">2 battute</option><option value="4">4 battute</option></select></div>
   <div class="ctrl"><label>Batteria</label><input id="dvol" type="range" min="0" max="100" value="80"></div>
 </header>
 <main>
@@ -96,6 +99,7 @@
   <div id="grid"></div>
   <p class="note">Simboli neri = si suona, grigi = vuoto · ø hi-hat aperto · › rullante accentato · cerchio piccolo grigio = ghost · cerchio vuoto = niente.<br>Il suono della batteria è sintetizzato nel browser.</p>
   <div style="margin:20px 0 40px"><button class="secondary sm" id="modeBtn"></button></div>
+<div id="count" class="hidden"></div>
 </main>
 <script>
 // Copia del file così com'è, usata per salvare i nuovi file
@@ -471,8 +475,24 @@ bpmEl.oninput = () => { bpmV.textContent = bpmEl.value; };
 
 let playing = false, nextTime = 0, step = 0, endStep = 0, startStep = 0, timer = null, lastHL = [], lastLine = null;
 const stepDur = () => 60 / (+bpmEl.value) / 12;
+// ---------- attesa prima di partire: battute di conteggio con click e numero grande ----------
+const countEl = document.getElementById('count'), countinEl = document.getElementById('countin');
+try { countinEl.value = localStorage.getItem('groove.countin') || '0'; } catch (e) {}
+if (!countinEl.value) countinEl.value = '0';
+countinEl.onchange = () => { try { localStorage.setItem('groove.countin', countinEl.value); } catch (e) {} };
+let pre = 0, preTotal = 0, runId = 0;
+function at(t, fn) { const id = runId; setTimeout(() => { if (playing && id === runId) fn(); }, Math.max(0, (t - ctx.currentTime) * 1000)); }
+function click(t, strong) { tone(t, strong ? 1800 : 1200, strong ? 1800 : 1200, 0.05, strong ? 0.6 : 0.35); }
+
 function schedule() {
   while (nextTime < ctx.currentTime + 0.12) {
+    if (pre > 0) {
+      const k = preTotal - pre;
+      if (k % 12 === 0) { const left = pre / 12; click(nextTime, k % 48 === 0); at(nextTime, () => { countEl.textContent = left; countEl.classList.remove('hidden'); }); }
+      pre--; nextTime += stepDur();
+      if (pre === 0) at(nextTime, () => countEl.classList.add('hidden'));
+      continue;
+    }
     if (step >= MEAS.length * 48) step = startStep;
     const mIdx = Math.floor(step / 48), p = step % 48, m = MEAS[mIdx].m;
     INST.forEach(k => { const v = m[k][p]; if (v !== '-') playHit(k, v, nextTime); });
@@ -505,12 +525,16 @@ function start(part) {
   playPart = part || 'all';
   try { initAudio(); ctx.resume(); } catch (e) { return; }
   const [a, b] = range(); startStep = a * 48; endStep = b * 48;
-  playing = true; lastLine = null; step = startStep; nextTime = ctx.currentTime + 0.1;
+  playing = true; runId++; lastLine = null; step = startStep; nextTime = ctx.currentTime + 0.1;
+  pre = preTotal = (+countinEl.value || 0) * 48;
+  const first = document.getElementById('m' + a);   // durante l'attesa mostra già la prima battuta
+  if (first) { lastLine = first.querySelector('.line'); follow(first, lastLine); }
   timer = setInterval(schedule, 25); schedule();
   playBtn.textContent = '■ Stop'; updateSecButtons();
 }
 function stop() {
-  playing = false; if (timer) clearInterval(timer); timer = null;
+  playing = false; if (timer) clearInterval(timer); timer = null; pre = 0;
+  countEl.classList.add('hidden');
   lastHL.forEach(e => e.classList.remove('now'));
   document.querySelectorAll('.measure.playing').forEach(e => e.classList.remove('playing'));
   playBtn.textContent = '▶ Play'; updateSecButtons();
