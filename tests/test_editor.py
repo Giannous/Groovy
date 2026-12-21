@@ -59,6 +59,7 @@ def main():
         check(pg.evaluate("document.querySelector('.logo').naturalWidth > 0 && /^data:image\\/png/.test(document.querySelector('link[rel=icon]').href)"), 'logo e icona dentro il file')
         pg.fill('#titleIn', 'Seven Nation Army')
         pg.fill('#importTxt', LINKS); pg.click('#importBtn')
+        check([x['name'] for x in pg.evaluate('DATA.sections')] == ['Parte 1', 'Primo pattern', 'Parte 3', 'Parte 4'], 'nomi parti dal testo sopra i link (senza intestazione chat)')
         for i, n in enumerate(['Primo pattern', 'Secondo pattern', 'Bridge', 'Ritornello']):
             pg.fill(f'[data-secname="{i}"]', n); pg.dispatch_event(f'[data-secname="{i}"]', 'change')
         d = pg.evaluate('DATA'); ms = [m for s in d['sections'] for m in s['measures']]
@@ -69,6 +70,21 @@ def main():
         check(ms[2]['C'][0] == 'c' and ms[2]['H'] == E and ms[2]['T4'] == r16('----o---o---o---'), 'bridge: crash nella riga Crash')
         check(ms[6]['C'] == 'c-----------c-----------c-------c-------c-------', 'ritornello battuta 7 (terzina)')
         check(pg.inner_text('[data-act="mend"]').endswith('“Primo pattern”'), 'rinomina aggiorna i pulsanti')
+
+        print('1b. Nomi delle parti dal testo prima dei link')
+        U = LINKS.split('\n')[0].split(': ', 1)[1]
+        nm = page(base)
+        nm.fill('#importTxt', f"prima parte believer\n{U}\n\n2 battute intro:\n{U}\n{U}\n1. Ritornello - {U}\nfine")
+        nm.click('#importBtn')
+        check([x['name'] for x in nm.evaluate('DATA.sections')] == ['prima parte believer', '2 battute intro', 'Parte 3', 'Ritornello'], f"nomi: {[x['name'] for x in nm.evaluate('DATA.sections')]}")
+
+        print('1c. BPM scritto a mano')
+        nm.fill('#bpmv', '132'); nm.press('#bpmv', 'Enter')
+        check(nm.evaluate('[+bpm.value, stepDur()]') == [132, 60 / 132 / 12], 'BPM 132 scritto imposta la velocità')
+        nm.fill('#bpmv', '500'); nm.press('#bpmv', 'Enter')
+        check(nm.evaluate('[bpm.value, bpmv.value]') == ['220', '220'], 'BPM fuori limite corretto a 220')
+        nm.fill('#bpm', '90')
+        check(nm.input_value('#bpmv') == '90', 'lo slider aggiorna il numero')
 
         print('2. Modifica celle')
         cell = pg.locator('.cell[data-m="0"][data-key="H"][data-c="2"]')

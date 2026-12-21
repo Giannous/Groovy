@@ -23,6 +23,7 @@
   button.danger { background:#fbeceb; color:var(--danger); }
   select, input[type=number], input[type=text], textarea { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
   input[type=number] { width:76px; }
+  #bpmv { width:64px; padding:4px 6px; }
   input[type=range] { width:110px; }
   textarea { width:100%; min-height:70px; font-size:13px; }
   main { padding:14px; max-width:1100px; margin:0 auto; }
@@ -69,7 +70,7 @@
   <h1 id="titleH"></h1>
   <div class="ctrl"><button id="play">▶ Play</button></div>
   <div class="ctrl"><label for="part">Suona</label><select id="part"></select></div>
-  <div class="ctrl"><label for="bpm">BPM</label><input id="bpm" type="range" min="40" max="220"><span id="bpmv"></span></div>
+  <div class="ctrl"><label for="bpm">BPM</label><input id="bpm" type="range" min="40" max="220"><input id="bpmv" type="number" min="40" max="220" inputmode="numeric" aria-label="BPM"></div>
   <div class="ctrl"><label><input id="loop" type="checkbox" checked> Ripeti</label></div>
   <div class="ctrl"><label for="countin">Attesa</label><select id="countin"><option value="0">No</option><option value="1">1 battuta</option><option value="2">2 battute</option><option value="4">4 battute</option></select></div>
   <div class="ctrl"><label for="dvol">Volume</label><input id="dvol" type="range" min="0" max="100" value="80"></div>
@@ -83,7 +84,7 @@
       <label>BPM <input type="number" id="tempoIn" min="40" max="220"></label>
     </div>
     <div class="srow" style="margin-top:12px; display:block">
-      <div class="mute" style="margin-bottom:4px">Importa da Groove Scribe / mikeslessons: incolla uno o più link. Ogni link diventa una nuova parte.</div>
+      <div class="mute" style="margin-bottom:4px">Importa da Groove Scribe / mikeslessons: incolla uno o più link. Ogni link diventa una nuova parte; il testo scritto sopra un link diventa il nome della parte.</div>
       <textarea id="importTxt" placeholder="https://www.mikeslessons.com/groove/?TimeSig=4/4&Div=16&..."></textarea>
       <div class="srow" style="margin-top:6px"><button class="secondary sm" id="importBtn">Importa link</button></div>
       <div id="importMsg" class="msg"></div>
@@ -286,7 +287,7 @@ grid.addEventListener('change', e => {
   }
 });
 document.getElementById('titleIn').oninput = e => { DATA.title = e.target.value || 'Groove'; document.getElementById('titleH').textContent = DATA.title; };
-document.getElementById('tempoIn').onchange = e => { const v = Math.min(220, Math.max(40, +e.target.value || 80)); DATA.tempo = v; e.target.value = v; bpmEl.value = v; bpmV.textContent = v; };
+document.getElementById('tempoIn').onchange = e => { const v = Math.min(220, Math.max(40, +e.target.value || 80)); DATA.tempo = v; e.target.value = v; bpmEl.value = v; bpmV.value = v; };
 document.getElementById('modeBtn').onclick = () => { editMode = !editMode; syncEditFields(); render(); window.scrollTo(0, 0); };
 function syncEditFields() { document.getElementById('titleIn').value = DATA.title; document.getElementById('tempoIn').value = DATA.tempo; }
 
@@ -323,22 +324,29 @@ function parseGrooveURL(url) {
   measures.forEach(m => { m.res = div === 48 ? autoRes(m) : div; });
   return { measures, tempo: parseInt(q.tempo || '0', 10) || null };
 }
+// testo scritto prima di un link (es. "prima parte believer") = nome della parte: ultima riga non vuota,
+// senza l'intestazione dei messaggi copiati da una chat ("[10/12, 14:00] Nome: ")
+function partName(t) {
+  const line = t.split('\n').map(l => l.trim()).filter(Boolean).pop() || '';
+  return line.replace(/^\[[^\]]*\]\s*[^:]{1,40}:\s*/, '').replace(/^(?:[-–•*]|\d+[.)])\s+/, '').replace(/[\s:\-–]+$/, '').trim().slice(0, 40);
+}
 document.getElementById('importBtn').onclick = () => {
   const txt = document.getElementById('importTxt').value, msg = document.getElementById('importMsg');
-  const urls = txt.match(/https?:\/\/\S+/g) || [];
+  const urls = [], names = []; let prev = 0;
+  for (const mt of txt.matchAll(/https?:\/\/\S+/g)) { urls.push(mt[0]); names.push(partName(txt.slice(prev, mt.index))); prev = mt.index + mt[0].length; }
   if (!urls.length) { msg.className = 'msg err'; msg.textContent = 'Non trovo nessun link.'; return; }
   const wasEmpty = DATA.sections.length === 1 && DATA.sections[0].measures.length === 1 && !hitPositions(DATA.sections[0].measures[0]).length;
   let ok = 0; const errs = [];
   urls.forEach((u, i) => {
     try { const r = parseGrooveURL(u);
       if (wasEmpty && ok === 0) DATA.sections = [];
-      DATA.sections.push({ name: 'Parte ' + (DATA.sections.length + 1), measures: r.measures });
-      if (r.tempo && (wasEmpty && ok === 0)) { DATA.tempo = r.tempo; bpmEl.value = r.tempo; bpmV.textContent = r.tempo; }
+      DATA.sections.push({ name: names[i] || 'Parte ' + (DATA.sections.length + 1), measures: r.measures });
+      if (r.tempo && (wasEmpty && ok === 0)) { DATA.tempo = r.tempo; bpmEl.value = r.tempo; bpmV.value = r.tempo; }
       ok++;
     } catch (e) { errs.push('Link ' + (i + 1) + ': ' + e.message); }
   });
   msg.className = 'msg' + (errs.length ? ' err' : '');
-  msg.textContent = `Importati ${ok} link.` + (errs.length ? ' ' + errs.join(' · ') : ' Ora puoi rinominare le parti.');
+  msg.textContent = `Importati ${ok} link.` + (errs.length ? ' ' + errs.join(' · ') : ' Puoi rinominare le parti.');
   if (ok) document.getElementById('importTxt').value = '';
   syncEditFields(); render();
 };
@@ -372,7 +380,7 @@ async function readLink() {
     const code = h.slice(3), bytes = unb64u(code.slice(1));
     const raw = code[0] === 'z' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes;
     DATA = unpackData(JSON.parse(new TextDecoder().decode(raw)));
-    editMode = false; bpmEl.value = DATA.tempo; bpmV.textContent = DATA.tempo;
+    editMode = false; bpmEl.value = DATA.tempo; bpmV.value = DATA.tempo;
     syncEditFields(); render(); return true;
   } catch (e) {
     document.getElementById('grid').insertAdjacentHTML('beforebegin', '<p class="msg err">Questo link non è valido o è incompleto (forse è stato tagliato copiandolo).</p>');
@@ -436,7 +444,7 @@ partEl.onchange = () => { if (playing) { stop(); start(partEl.value); } else if 
 let ctx = null, noiseBuf = null, drumBus = null;
 const bpmEl = document.getElementById('bpm'), bpmV = document.getElementById('bpmv'), loopEl = document.getElementById('loop');
 const dvol = document.getElementById('dvol');
-bpmEl.value = DATA.tempo; bpmV.textContent = DATA.tempo;
+bpmEl.value = DATA.tempo; bpmV.value = DATA.tempo;
 function initAudio() {
   if (ctx) return;
   ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -475,7 +483,11 @@ const SND = {
 function playHit(key, v, t) { const f = SND[key] && SND[key][v]; if (f) f(t); }
 function previewHit(key, v) { try { initAudio(); ctx.resume(); playHit(key, v, ctx.currentTime + 0.01); } catch (e) {} }
 
-bpmEl.oninput = () => { bpmV.textContent = bpmEl.value; };
+bpmEl.oninput = () => { bpmV.value = bpmEl.value; };
+// BPM scritto a mano: vale subito se è nel range, al termine (invio / uscita dal campo) viene corretto nei limiti
+bpmV.oninput = () => { const v = +bpmV.value; if (v >= 40 && v <= 220) bpmEl.value = v; };
+bpmV.onchange = () => { const v = Math.round(Math.min(220, Math.max(40, +bpmV.value || +bpmEl.value))); bpmEl.value = v; bpmV.value = v; };
+bpmV.onkeydown = e => { if (e.key === 'Enter') bpmV.blur(); };
 
 let playing = false, nextTime = 0, step = 0, endStep = 0, startStep = 0, timer = null, lastHL = [], lastLine = null;
 const stepDur = () => 60 / (+bpmEl.value) / 12;
