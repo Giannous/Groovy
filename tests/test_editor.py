@@ -7,7 +7,7 @@ Prerequisiti: pip install playwright && python3 -m playwright install chromium
 Copre: import link Groove Scribe, modifica celle, salvataggio file
 (backup), link #g= (v2 e retro-compatibilità v1), play delle parti.
 """
-import base64, functools, http.server, json, socketserver, sys, threading, zlib
+import base64, functools, http.server, json, re, socketserver, sys, threading, zlib
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -137,6 +137,23 @@ def main():
         check(lk.is_hidden('#count'), 'Stop durante il conteggio nasconde il numero')
         check(page(lk.url).evaluate("countin.value") == '2', 'la scelta dell\'attesa viene ricordata')
         lk.select_option('#countin', '0'); lk.evaluate("bpm.value = 80; bpm.oninput()")
+
+        print('4d. Agganci per l\'app Android')
+        ap = ctx.new_page(); ap.on('pageerror', lambda e: errs.append(str(e)))
+        ap.add_init_script("window.CALLS = []; window.GroovyApp = { share: (t, u) => CALLS.push(['share', t, u]), saveFile: (n, h) => CALLS.push(['file', n, h]) }")
+        ap.goto(url); ap.evaluate('READY'); ap.click('#modeBtn')
+        ap.click('#share'); ap.wait_for_timeout(200); ap.click('#saveBackup'); calls = ap.evaluate('CALLS')
+        check([c[0] for c in calls] == ['share', 'file'] and calls[0][1:] == ['Seven Nation Army', url], 'Condividi passa titolo e link all\'app')
+        check(calls[1][1] == 'Seven_Nation_Army_backup.html' and 'inapp' not in calls[1][2].split('<body', 1)[1][:40], 'backup passato all\'app, pagina pulita')
+        check(ap.locator('.logo').is_hidden(), 'logo nascosto nell\'app')
+        # gli stessi comandi che l'app manda alla pagina, letti dal sorgente Kotlin
+        kt = (ROOT / 'android/app/src/main/java/app/groovy/editor/PlayerActivity.kt').read_text(encoding='utf-8')
+        cmds = re.findall(r'evaluateJavascript\(\s*"([^"]+)"', kt)
+        ap.evaluate("GroovyApp.state = (l, t) => CALLS.push(['state', l, t])")
+        ap.click('#play'); [ap.evaluate(c) for c in cmds]; ap.wait_for_timeout(200)
+        check(len(cmds) == 2 and ap.evaluate('CALLS.at(-1)') == ['state', url, 'Seven Nation Army'] and not ap.evaluate('playing'), 'l\'app legge link e titolo, e ferma la musica quando esci')
+        ap.locator('.cell[data-key="K"]').nth(1).click(); [ap.evaluate(c) for c in cmds]; ap.wait_for_timeout(200)
+        check(ap.evaluate('CALLS.at(-1)[1]') != url, 'una modifica cambia il link: l\'app si accorge che non è salvata')
 
         print('5. Griglia senza scorrimento orizzontale')
         pg.evaluate("DATA.sections[0].measures.push(Object.assign(emptyMeasure(24), {S: 'o-'.repeat(24)}), Object.assign(emptyMeasure(48), {H: 'x'.repeat(48)})); render()")

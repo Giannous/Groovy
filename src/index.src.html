@@ -14,6 +14,7 @@
   header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:10px 14px; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
   h1 { font-size:17px; margin:0; font-weight:650; }
   .logo { height:28px; width:auto; display:block; }
+  .inapp .logo { display:none; }
   .ctrl { display:flex; align-items:center; gap:8px; font-size:14px; }
   button { font:inherit; border:0; border-radius:999px; padding:9px 16px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
   #play { min-width:92px; }
@@ -402,6 +403,7 @@ async function copyLink(url) {
 document.getElementById('share').onclick = async () => {
   if (linkWarn()) return;
   const url = await makeLink();
+  if (window.GroovyApp) { GroovyApp.share(DATA.title, url); return; }
   try { if (!navigator.share) throw new Error(); await navigator.share({ title: DATA.title, text: DATA.title, url }); }
   catch (e) { if (e && e.name === 'AbortError') return; copyLink(url); }
 };
@@ -416,6 +418,7 @@ function buildFile(mode) {
 }
 function fileName(suffix) { return (DATA.title || 'groove').replace(/[^\w\- àèéìòù]+/gi, '').trim().replace(/\s+/g, '_') + suffix + '.html'; }
 function download(mode, suffix) {
+  if (window.GroovyApp) { GroovyApp.saveFile(fileName(suffix), buildFile(mode)); return; }
   const blob = new Blob([buildFile(mode)], { type: 'text/html' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName(suffix);
   document.body.appendChild(a); a.click(); a.remove();
@@ -566,7 +569,9 @@ playBtn.onclick = () => playing ? stop() : start(partEl.value);
 
 syncEditFields();
 render();
-readLink();
+// app Android: il WebView espone window.GroovyApp; READY dice quando il link è stato letto
+if (window.GroovyApp) document.body.classList.add('inapp');
+const READY = readLink();
 </script>
 </body>
 </html>
