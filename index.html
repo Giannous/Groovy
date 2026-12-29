@@ -187,8 +187,8 @@ function render() {
       let head = `<span>Battuta ${mi + 1}</span>`;
       if (editMode) {
         head += `<select data-res="${si}:${k}">${RES.map(([r, n]) => `<option value="${r}"${r === m.res ? ' selected' : ''}>${n}</option>`).join('')}</select>
-          <button class="secondary sm" data-act="mdup" data-s="${si}" data-k="${k}">⧉ Duplica</button>
-          <button class="secondary sm" data-act="madd" data-s="${si}" data-k="${k}">＋ Vuota dopo</button>
+          <button class="secondary sm" data-act="mdup" data-s="${si}" data-k="${k}">⧉ Duplica battuta</button>
+          <button class="secondary sm" data-act="madd" data-s="${si}" data-k="${k}">＋ Nuova battuta</button>
           <button class="danger sm" data-act="mdel" data-s="${si}" data-k="${k}">🗑</button>`;
       } else if (m.res === 12 || m.res === 24) head += '<span>· terzine</span>';
       box.innerHTML = `<div class="mhead">${head}</div>`;
