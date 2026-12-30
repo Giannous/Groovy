@@ -138,6 +138,28 @@ def main():
         check(page(lk.url).evaluate("countin.value") == '2', 'la scelta dell\'attesa viene ricordata')
         lk.select_option('#countin', '0'); lk.evaluate("bpm.value = 80; bpm.oninput()")
 
+        print('4e. Cerca BPM (Deezer simulato)')
+        from urllib.parse import urlparse, parse_qs
+        TR = {1: ('Back In Black', 190.5), 2: ('Senza <b>dato', 0), 3: ('Back In Black (Live)', 94.2), 4: ('Back In Black', 190.5)}
+        asked = []
+        def dz(route):
+            u = urlparse(route.request.url); qs = parse_qs(u.query); asked.append(qs.get('q', [''])[0])
+            if u.path == '/search': d = {'data': [] if qs['q'][0] == 'zzz' else [{'id': i} for i in TR]}
+            else: t = TR[int(u.path.split('/')[-1])]; d = {'title': t[0], 'bpm': t[1], 'artist': {'name': 'AC/DC <i>'}}
+            route.fulfill(content_type='text/javascript', body=qs['callback'][0] + '(' + json.dumps(d) + ')')
+        bp = ctx.new_page(); bp.on('pageerror', lambda e: errs.append(str(e)))
+        bp.route('https://api.deezer.com/**', dz); bp.goto(base)
+        bp.click('#bpmFind'); check('Scrivi prima il titolo' in bp.inner_text('#bpmRes') and not asked, 'senza titolo lo chiede e non cerca')
+        bp.fill('#titleIn', 'Back in Black AC/DC & co'); bp.click('#bpmFind'); bp.wait_for_selector('.bpmopt')
+        check(asked[0] == 'Back in Black AC/DC & co' and bp.locator('.bpmopt').count() == 2 and bp.locator('#bpmRes i').count() == 0, 'elenco senza doppioni né brani senza BPM')
+        bp.locator('.bpmopt').first.click(); v = lambda: bp.evaluate("[DATA.tempo, +bpmEl.value, +bpmV.value, +document.getElementById('tempoIn').value]")
+        t1 = v(); bp.click('[data-mul="0.5"]'); t2 = v(); bp.click('[data-mul="0.5"]'); t3 = v()
+        check(len(set(t1)) == 1 and t1[0] in (190, 191) and len(set(t2)) == 1 and t2[0] in (95, 96) and t3[0] == 48, 'scelta e ÷2 aggiornano tutti i BPM')
+        bp.click('[data-mul="0.5"]'); check(v()[0] == 48, '÷2 non esce dai limiti')
+        bp.fill('#titleIn', 'zzz'); bp.click('#bpmFind'); bp.wait_for_function("bpmRes.textContent.includes('Nessun BPM')"); check(True, 'nessun risultato: avvisa')
+        bp.unroute('https://api.deezer.com/**'); bp.route('https://api.deezer.com/**', lambda r: r.abort())
+        bp.click('#bpmFind'); bp.wait_for_function("bpmRes.textContent.includes('non riuscita')"); check(bp.is_enabled('#bpmFind'), 'senza rete: avvisa e si può riprovare')
+        bp.close()
         print('4d. Agganci per l\'app Android')
         ap = ctx.new_page(); ap.on('pageerror', lambda e: errs.append(str(e)))
         ap.add_init_script("window.CALLS = []; window.GroovyApp = { share: (t, u) => CALLS.push(['share', t, u]), saveFile: (n, h) => CALLS.push(['file', n, h]) }")

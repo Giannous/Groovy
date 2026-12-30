@@ -61,6 +61,9 @@
     font-size:min(40vw, 220px); font-weight:800; color:var(--accent); background:rgba(250,250,250,.55); }
   .msg { font-size:13px; margin-top:8px; }
   .msg.err { color:var(--danger); }
+  .bpmopt { display:flex; justify-content:space-between; gap:12px; width:100%; margin-top:6px; border-radius:10px; text-align:left; font-weight:400; }
+  .bpmopt b { white-space:nowrap; }
+  .bpmopt.sel { box-shadow:inset 0 0 0 2px var(--accent); }
   .addsec { margin:6px 0 18px; }
   @media (max-width:500px) { main { padding:10px 8px; } }
 </style>
@@ -83,7 +86,9 @@
     <div class="srow">
       <label>Titolo <input type="text" id="titleIn" style="width:200px"></label>
       <label>BPM <input type="number" id="tempoIn" min="40" max="220"></label>
+      <button class="secondary sm" id="bpmFind">🔍 Cerca BPM</button>
     </div>
+    <div id="bpmRes" class="msg hidden"></div>
     <div class="srow" style="margin-top:12px; display:block">
       <div class="mute" style="margin-bottom:4px">Importa da Groove Scribe / mikeslessons: incolla uno o più link. Ogni link diventa una nuova parte; il testo scritto sopra un link diventa il nome della parte.</div>
       <textarea id="importTxt" placeholder="https://www.mikeslessons.com/groove/?TimeSig=4/4&Div=16&..."></textarea>
@@ -288,7 +293,55 @@ grid.addEventListener('change', e => {
   }
 });
 document.getElementById('titleIn').oninput = e => { DATA.title = e.target.value || 'Groove'; document.getElementById('titleH').textContent = DATA.title; };
-document.getElementById('tempoIn').onchange = e => { const v = Math.min(220, Math.max(40, +e.target.value || 80)); DATA.tempo = v; e.target.value = v; bpmEl.value = v; bpmV.value = v; };
+document.getElementById('tempoIn').onchange = e => setTempo(+e.target.value || 80);
+function setTempo(v) { v = Math.min(220, Math.max(40, v)); DATA.tempo = v; document.getElementById('tempoIn').value = v; bpmEl.value = v; bpmV.value = v; }
+
+// ---------- cerca i BPM della canzone su Deezer ----------
+// L'API di Deezer non accetta fetch() da altri siti: si usa JSONP (uno <script> che richiama una funzione)
+let dzN = 0;
+function deezer(path, params) {
+  return new Promise((ok, ko) => {
+    const cb = '__dz' + (++dzN), s = document.createElement('script');
+    const end = (f, v) => { clearTimeout(t); s.remove(); window[cb] = () => {}; f(v); };
+    const t = setTimeout(() => end(ko, new Error('timeout')), 10000);
+    window[cb] = r => r && !r.error ? end(ok, r) : end(ko, new Error('deezer'));
+    s.onerror = () => end(ko, new Error('rete'));
+    s.referrerPolicy = 'no-referrer';
+    s.src = 'https://api.deezer.com/' + path + '?' + new URLSearchParams({ ...params, output: 'jsonp', callback: cb });
+    document.head.appendChild(s);
+  });
+}
+const bpmFind = document.getElementById('bpmFind'), bpmRes = document.getElementById('bpmRes');
+function bpmMsg(t, err) { bpmRes.className = 'msg' + (err ? ' err' : ''); bpmRes.textContent = t; }
+bpmFind.onclick = async () => {
+  const q = document.getElementById('titleIn').value.trim();
+  if (!q || q === 'Nuovo groove') { bpmMsg('Scrivi prima il titolo della canzone, meglio se con l\'artista.', true); return; }
+  bpmFind.disabled = true; bpmMsg('Cerco…');
+  try {
+    const found = (await deezer('search', { q, limit: 12 })).data || [];
+    // i BPM ci sono solo nella scheda di ogni brano
+    const got = await Promise.allSettled(found.map(t => deezer('track/' + t.id, {})));
+    if (found.length && got.every(g => g.status === 'rejected')) throw new Error('rete');
+    const seen = new Set(), list = [];
+    got.forEach(g => {
+      const t = g.value, bpm = t ? Math.round(+t.bpm) : 0; if (!(bpm > 0)) return;
+      const name = t.title + ' – ' + ((t.artist && t.artist.name) || ''), key = name.toLowerCase() + bpm;
+      if (!seen.has(key)) { seen.add(key); list.push({ name, bpm }); }
+    });
+    if (!list.length) { bpmMsg('Nessun BPM trovato. Prova ad aggiungere l\'artista al titolo.', true); return; }
+    bpmRes.className = 'msg';
+    bpmRes.innerHTML = '<div class="mute">Tocca la versione giusta (dati Deezer):</div>'
+      + list.slice(0, 6).map(x => `<button class="secondary sm bpmopt" data-bpm="${x.bpm}"><span>${esc(x.name)}</span><b>${x.bpm} BPM</b></button>`).join('')
+      + '<div class="srow" style="margin-top:8px"><span class="mute">Troppo veloce o lento?</span><button class="secondary sm" data-mul="0.5">÷2</button><button class="secondary sm" data-mul="2">×2</button><button class="secondary sm" data-close>Chiudi</button></div>';
+  } catch (e) { bpmMsg('Ricerca non riuscita. Controlla la connessione e riprova.', true); }
+  finally { bpmFind.disabled = false; }
+};
+bpmRes.onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.bpm) { setTempo(+b.dataset.bpm); bpmRes.querySelectorAll('.bpmopt').forEach(x => x.classList.toggle('sel', x === b)); }
+  else if (b.dataset.mul) { const v = Math.round(DATA.tempo * b.dataset.mul); if (v >= 40 && v <= 220) setTempo(v); }
+  else bpmRes.classList.add('hidden');
+};
 document.getElementById('modeBtn').onclick = () => { editMode = !editMode; syncEditFields(); render(); window.scrollTo(0, 0); };
 function syncEditFields() { document.getElementById('titleIn').value = DATA.title; document.getElementById('tempoIn').value = DATA.tempo; }
 
